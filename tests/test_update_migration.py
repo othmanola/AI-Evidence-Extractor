@@ -80,7 +80,7 @@ class UpdateMigrationTests(unittest.TestCase):
         self.assertTrue(defaults["project_url"].startswith("https://"))
         self.assertTrue(defaults["anon_key"].startswith("sb_publishable_"))
 
-    def test_rollback_release_notes_and_optional_model_asset(self):
+    def test_release_workflow_preserves_update_feed_push_and_optional_model_asset(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github" / "workflows" / "publish-update.yml").read_text(
             encoding="utf-8"
@@ -101,7 +101,7 @@ class UpdateMigrationTests(unittest.TestCase):
         self.assertLess(copy_feed, push)
         self.assertLess(asset_guard, asset_copy)
         self.assertLess(asset_copy, asset_append)
-        self.assertIn("restores the application behavior from v1.2.92", workflow)
+        self.assertIn("Version 1.2.114 adds a dedicated Real-time Detection page", workflow)
 
     def test_update_package_embeds_connection_defaults_in_compatible_config_file(self):
         with TemporaryDirectory() as temp:

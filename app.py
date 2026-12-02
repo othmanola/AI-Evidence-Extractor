@@ -1071,6 +1071,209 @@ class Ensemble:
                              "infer_ms": m["infer_ms"]} for m in self.models]}
 
 
+class RealtimeDetectionPipeline:
+    def __init__(self):
+        self._lock = threading.RLock()
+        self._model = None
+        self._model_path = None
+        self._model_name = ""
+        self._device = "cpu"
+        self._device_name = "CPU"
+        self._half = False
+
+    def connect(self, model_path, model_name=None):
+        path = Path(model_path).expanduser().resolve()
+        if not path.is_file():
+            raise FileNotFoundError(f"Model weights were not found: {path}")
+
+        with self._lock:
+            self._model = None
+            self._model_path = None
+            self._model_name = ""
+            model = YOLO(str(path))
+            use_cuda = bool(torch.cuda.is_available())
+            device = 0 if use_cuda else "cpu"
+            device_name = "CPU"
+            if use_cuda:
+                device_name = torch.cuda.get_device_name(device)
+            self._model = model
+            self._model_path = path
+            self._model_name = str(model_name or path.stem)
+            self._device = device
+            self._device_name = str(device_name)
+            self._half = use_cuda
+            return self.status
+
+    def disconnect(self):
+        with self._lock:
+            self._model = None
+            self._model_path = None
+            self._model_name = ""
+            self._device = "cpu"
+            self._device_name = "CPU"
+            self._half = False
+        return "Real-time detector disconnected."
+
+    @property
+    def status(self):
+        with self._lock:
+            if self._model is None:
+                return "Connect one detector model to start real-time detection."
+            precision = "FP16" if self._half else "FP32"
+            return (
+                f"Connected · {self._model_name} · {self._device_name} "
+                f"({precision}) · 512 px · confidence 0.30"
+            )
+
+    def detect_frame(self, frame):
+        image = np.asarray(frame).copy()
+        if image.ndim != 3 or image.shape[2] < 3:
+            raise ValueError("The camera supplied an invalid image frame.")
+
+        with self._lock:
+            if self._model is None:
+                raise RuntimeError(
+                    "Connect one detector model before starting the camera."
+                )
+            model = self._model
+            names = getattr(model, "names", {})
+            started = time.perf_counter()
+            results = model.predict(
+                source=image,
+                conf=0.30,
+                imgsz=512,
+                verbose=False,
+                device=self._device,
+                half=self._half,
+            )
+            elapsed_ms = (time.perf_counter() - started) * 1000.0
+            result = results[0] if results else None
+            boxes = getattr(result, "boxes", None)
+            count = 0
+            if boxes is not None:
+                for box in boxes:
+                    class_id = int(box.cls[0])
+                    label = (
+                        names.get(class_id, str(class_id))
+                        if isinstance(names, dict)
+                        else names[class_id]
+                    )
+                    confidence = float(box.conf[0])
+                    coordinates = [
+                        int(round(value))
+                        for value in box.xyxy[0].tolist()
+                    ]
+                    x1 = max(0, min(image.shape[1] - 1, coordinates[0]))
+                    y1 = max(0, min(image.shape[0] - 1, coordinates[1]))
+                    x2 = max(0, min(image.shape[1] - 1, coordinates[2]))
+                    y2 = max(0, min(image.shape[0] - 1, coordinates[3]))
+                    if x2 <= x1 or y2 <= y1:
+                        continue
+                    color = (53, 211, 153)
+                    cv2.rectangle(image, (x1, y1), (x2, y2), color, 2)
+                    cv2.putText(
+                        image,
+                        f"{label} {confidence:.2f}",
+                        (x1, max(18, y1 - 7)),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.55,
+                        color,
+                        2,
+                        cv2.LINE_AA,
+                    )
+                    count += 1
+            return image, count, elapsed_ms, self._model_name, self._device_name
+
+
+_REALTIME_PIPELINE = RealtimeDetectionPipeline()
+_REALTIME_ERROR_LOCK = threading.Lock()
+_REALTIME_LAST_ERROR = None
+
+
+def _realtime_model_choices():
+    try:
+        manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return [], "No detector manifest found. Configure a model before using this page."
+    except (OSError, json.JSONDecodeError) as exc:
+        log.exception("Could not read real-time detector manifest")
+        return [], f"Could not read the detector manifest: {exc}"
+    if not isinstance(manifest, list):
+        return [], "The detector manifest must contain a list of model entries."
+
+    choices = []
+    for entry in manifest:
+        if not isinstance(entry, dict):
+            continue
+        path_value = entry.get("path")
+        if not isinstance(path_value, str) or not path_value.strip():
+            continue
+        path = _resolve_model_path(path_value).resolve()
+        name = str(entry.get("name") or path.stem)
+        availability = "ready" if path.is_file() else "weights missing"
+        choices.append((f"{name} · {availability}", str(path)))
+    if not choices:
+        return [], "No detector entries are configured in the model manifest."
+    return choices, "Select one configured model and connect it for the camera pipeline."
+
+
+def _connect_realtime_model(model_path):
+    if not model_path:
+        return "Choose a configured detector model first."
+    try:
+        choices, _ = _realtime_model_choices()
+        model_name = next(
+            (label.split(" · ", 1)[0] for label, path in choices
+             if path == model_path),
+            Path(model_path).stem,
+        )
+        return _REALTIME_PIPELINE.connect(model_path, model_name)
+    except Exception as exc:
+        log.exception("Could not connect the real-time detector")
+        return f"Could not connect the real-time detector: {exc}"
+
+
+def _disconnect_realtime_model():
+    return _REALTIME_PIPELINE.disconnect()
+
+
+def _refresh_realtime_model_choices(selected_path=None):
+    choices, status = _realtime_model_choices()
+    available_paths = {path for _, path in choices}
+    value = selected_path if selected_path in available_paths else (
+        choices[0][1] if choices else None
+    )
+    return gr.update(
+        choices=choices, value=value, interactive=bool(choices)
+    ), status
+
+
+def _realtime_detect_frame(frame):
+    global _REALTIME_LAST_ERROR
+    if frame is None:
+        return None, "Waiting for a camera frame."
+    try:
+        annotated, count, elapsed_ms, model_name, device_name = (
+            _REALTIME_PIPELINE.detect_frame(frame)
+        )
+        with _REALTIME_ERROR_LOCK:
+            _REALTIME_LAST_ERROR = None
+        status = (
+            f"Live · {model_name} · {device_name} · {count} detections · "
+            f"{elapsed_ms:.0f} ms"
+        )
+        return annotated, status
+    except RuntimeError as exc:
+        return frame, str(exc)
+    except Exception as exc:
+        message = str(exc)
+        with _REALTIME_ERROR_LOCK:
+            if message != _REALTIME_LAST_ERROR:
+                log.exception("Real-time frame detection failed")
+                _REALTIME_LAST_ERROR = message
+        return frame, f"Real-time detection failed: {message}"
+
+
 class Tracker:
     def __init__(self):
         self.tracks = {}; self.frames = 0; self.reid_events = []
@@ -6967,6 +7170,12 @@ _JS_HEAD = r"""
     'Zoom in':'تكبير','Choose a profile photo':'اختيار صورة للملف الشخصي',
     'Settings sections':'أقسام الإعدادات',
     'Overview':'نظرة عامة','Evidence':'الأدلة','Analysis':'التحليل',
+    'Real-time Detection':'الكشف في الوقت الفعلي',
+    'Real-time detection':'الكشف في الوقت الفعلي',
+    'Connect model':'اتصال بالنموذج','Disconnect model':'قطع اتصال النموذج',
+    'Refresh models':'تحديث قائمة النماذج','Detector model':'نموذج الاكتشاف',
+    'Camera input':'إدخال الكاميرا','Annotated live output':'نتيجة مباشرة مع الإطارات',
+    'Pipeline status':'حالة خط المعالجة',
     'Upload video':'تحميل فيديو','Upload videos':'تحميل مقاطع الفيديو',
     'Reset':'إعادة ضبط','← Reset':'إعادة ضبط ←',
     'Run analysis':'بدء التحليل','⚡ Run analysis':'⚡ بدء التحليل',
@@ -10133,6 +10342,10 @@ def _side_navigation_html():
         <div>
           <div class="aee-nav-group-label">Workspace</div>
           <div class="aee-nav-items">
+            <button class="aee-nav-item" type="button" data-aee-nav-tab="Real-time Detection">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-2h6l2 2h3v12H4z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span>Real-time Detection</span>
+            </button>
             <button class="aee-nav-item" type="button" data-aee-nav-tab="Overview">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="10" width="8" height="11" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/></svg>
               <span>Back to workspace</span>
@@ -10206,6 +10419,7 @@ def _settings_navigation_html():
 
 def build_ui():
     info = Ensemble.get().info
+    realtime_model_choices, realtime_model_status = _realtime_model_choices()
     (account_session_initial, account_status_initial, account_profile_initial,
      account_access_ready_initial, account_guest_mode_initial,
      account_profile_name_initial, account_profile_settings_initial) = (
@@ -10267,6 +10481,58 @@ def build_ui():
         progress_html = gr.HTML(value="", elem_id="aee-analysis-progress")
 
         with gr.Tabs(elem_classes="aee-tabs"):
+            with gr.Tab("Real-time Detection"):
+                gr.HTML(
+                    '<section class="aee-card">'
+                    '<div class="aee-card-title">Live camera detection</div>'
+                    '<div class="aee-card-sub">Connect one local detector checkpoint. '
+                    'This page owns a separate model instance and inference lock; it does '
+                    'not change or share the uploaded-video ensemble. Camera frames are '
+                    'processed locally and are not saved.</div></section>'
+                )
+                with gr.Row():
+                    with gr.Column(scale=1, min_width=280):
+                        realtime_model = gr.Dropdown(
+                            label="Detector model",
+                            choices=realtime_model_choices,
+                            value=(
+                                realtime_model_choices[0][1]
+                                if realtime_model_choices else None
+                            ),
+                            interactive=bool(realtime_model_choices),
+                        )
+                        with gr.Row():
+                            realtime_connect = gr.Button(
+                                "Connect model", variant="primary", size="lg")
+                            realtime_disconnect = gr.Button(
+                                "Disconnect model", size="lg")
+                        realtime_refresh = gr.Button("Refresh models", size="sm")
+                        realtime_status = gr.Textbox(
+                            label="Pipeline status",
+                            value=realtime_model_status,
+                            interactive=False,
+                            lines=2,
+                        )
+                        gr.HTML(
+                            '<div class="aee-card-sub">One model at a time · '
+                            '512 px input · 0.30 confidence. Frame rate depends on '
+                            'model speed and available hardware. Stop the webcam stream '
+                            'with its camera control when finished.</div>'
+                        )
+                    with gr.Column(scale=2, min_width=320):
+                        with gr.Row():
+                            realtime_camera = gr.Image(
+                                label="Camera input",
+                                sources=["webcam"],
+                                type="numpy",
+                                streaming=True,
+                            )
+                            realtime_output = gr.Image(
+                                label="Annotated live output",
+                                type="numpy",
+                                interactive=False,
+                            )
+
             with gr.Tab("Overview"):
                 with gr.Column(elem_id="aee-master-wrap",
                                elem_classes="aee-master-wrap"):
@@ -10896,6 +11162,30 @@ def build_ui():
         process_event = process_btn.click(
             fn=process_batch, inputs=[video_input, *CASE_INPUTS, high_accuracy],
             outputs=OUT, show_progress="hidden", api_name="analyze")
+        realtime_connect.click(
+            fn=_connect_realtime_model,
+            inputs=[realtime_model],
+            outputs=[realtime_status],
+        )
+        realtime_disconnect.click(
+            fn=_disconnect_realtime_model,
+            inputs=[],
+            outputs=[realtime_status],
+            queue=False,
+        )
+        realtime_refresh.click(
+            fn=_refresh_realtime_model_choices,
+            inputs=[realtime_model],
+            outputs=[realtime_model, realtime_status],
+            queue=False,
+        )
+        realtime_camera.stream(
+            fn=_realtime_detect_frame,
+            inputs=[realtime_camera],
+            outputs=[realtime_output, realtime_status],
+            stream_every=0.1,
+            concurrency_limit=1,
+        )
 
         def _post(master, pdf, caps, sums, prev, capc, evc, df, ov, prog,
                   rows, caps_s, sums_s, mv, cam_h, cam_b, cam_disp, tr_rows,

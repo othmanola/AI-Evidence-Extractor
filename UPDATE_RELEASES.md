@@ -1,5 +1,10 @@
 # Publishing app updates
 
+Version 1.2.114 adds a dedicated Real-time Detection page. It loads one
+manifest-configured model into a separate inference pipeline, with independent
+model state and locking; uploaded-video analysis continues to use its existing
+ensemble. The page processes webcam frames locally and does not save them.
+
 Version 1.2.113 restores the app behavior from v1.2.92 and is published as a
 higher version so installations on newer releases can receive the rollback
 through the in-app updater. This intentionally removes later additions,

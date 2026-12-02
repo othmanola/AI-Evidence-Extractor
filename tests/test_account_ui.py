@@ -5,7 +5,6 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 import zipfile
 
@@ -21,6 +20,85 @@ def _nested_code_constants(code):
 
 
 class AccountUiTests(unittest.TestCase):
+    def test_realtime_pipeline_uses_one_isolated_model_and_annotates_frames(self):
+        class FakeBox:
+            cls = [0]
+            conf = [0.87]
+            xyxy = [app.np.array([2.0, 3.0, 18.0, 20.0])]
+
+        model = SimpleNamespace(
+            names={0: "Firearm"},
+            predict=Mock(return_value=[SimpleNamespace(boxes=[FakeBox()])]),
+        )
+        pipeline = app.RealtimeDetectionPipeline()
+        frame = app.np.zeros((32, 32, 3), dtype=app.np.uint8)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            weights = Path(temp_dir) / "single.pt"
+            weights.write_bytes(b"test model")
+            with (
+                patch.object(app, "YOLO", return_value=model) as load_model,
+                patch.object(app.torch.cuda, "is_available", return_value=False),
+                patch.object(
+                    app.Ensemble, "get",
+                    side_effect=AssertionError("real-time must not use the ensemble"),
+                ),
+            ):
+                status = pipeline.connect(str(weights), "Dedicated detector")
+                annotated, count, elapsed_ms, model_name, device = (
+                    pipeline.detect_frame(frame)
+                )
+
+        load_model.assert_called_once_with(str(weights.resolve()))
+        model.predict.assert_called_once()
+        predict_args = model.predict.call_args.kwargs
+        self.assertEqual(predict_args["conf"], 0.30)
+        self.assertEqual(predict_args["imgsz"], 512)
+        self.assertEqual(predict_args["device"], "cpu")
+        self.assertEqual(predict_args["half"], False)
+        self.assertIn("Dedicated detector", status)
+        self.assertEqual((count, model_name, device), (1, "Dedicated detector", "CPU"))
+        self.assertGreaterEqual(elapsed_ms, 0)
+        self.assertTrue(app.np.any(annotated))
+        self.assertFalse(app.np.any(frame))
+
+    def test_realtime_pipeline_requires_a_configured_model_before_inference(self):
+        pipeline = app.RealtimeDetectionPipeline()
+        with self.assertRaisesRegex(RuntimeError, "Connect one detector model"):
+            pipeline.detect_frame(app.np.zeros((8, 8, 3), dtype=app.np.uint8))
+
+    def test_realtime_model_choices_report_missing_local_weights(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            model_dir = Path(temp_dir) / "models"
+            model_dir.mkdir()
+            present = model_dir / "present.pt"
+            present.write_bytes(b"weights")
+            manifest = model_dir / "ensemble_manifest.json"
+            manifest.write_text(json.dumps([
+                {"name": "Present detector", "path": str(present)},
+                {"name": "Missing detector", "path": "missing.pt"},
+            ]), encoding="utf-8")
+            with (
+                patch.object(app, "MODEL_DIR", model_dir),
+                patch.object(app, "MANIFEST", manifest),
+            ):
+                choices, status = app._realtime_model_choices()
+
+        self.assertEqual(len(choices), 2)
+        self.assertIn("Present detector · ready", choices[0][0])
+        self.assertIn("Missing detector · weights missing", choices[1][0])
+        self.assertIn("one configured model", status)
+
+    def test_realtime_detection_page_has_own_camera_stream_and_navigation(self):
+        source = Path(app.__file__).read_text(encoding="utf-8")
+        navigation = app._side_navigation_html()
+        self.assertIn('with gr.Tab("Real-time Detection")', source)
+        self.assertIn('sources=["webcam"]', source)
+        self.assertIn("realtime_camera.stream(", source)
+        self.assertIn("stream_every=0.1", source)
+        self.assertIn("concurrency_limit=1", source)
+        self.assertIn("data-aee-nav-tab=\"Real-time Detection\"", navigation)
+        self.assertIn("uploaded-video ensemble", source)
+
     def test_feedback_controls_have_modern_theme_and_focus_styles(self):
         for css in (
             "#aee-feedback-kind .wrap,#aee-feedback-kind .input-container,",

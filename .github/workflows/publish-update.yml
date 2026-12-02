@@ -85,12 +85,12 @@ jobs:
             $utf8NoBom
           )
           @"
-          Version 1.2.113 restores the application behavior from v1.2.92 while
-          retaining the current release process, so newer installations can receive
-          the rollback through the in-app updater.
-          This intentionally removes features introduced after v1.2.92, including
-          live camera detection, automatic CUDA setup, and 0.1 fps uploaded-video
-          sampling.
+          Version 1.2.114 adds a dedicated Real-time Detection page. It loads one
+          manifest-configured model into a separate inference pipeline, with its own
+          model state and lock; uploaded-video analysis continues to use its existing
+          ensemble. The page processes webcam frames locally and does not save them.
+          CUDA FP16 is selected when the active PyTorch runtime reports CUDA available;
+          otherwise the selected model runs on CPU.
 
           Existing users can use the in-app updater. The setup installer is for new installations and recovery.
           "@ | Set-Content .\dist\release-notes.md -Encoding utf8
