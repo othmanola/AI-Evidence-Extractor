@@ -1,5 +1,8 @@
 # Publishing app updates
 
+Version 1.2.118 plays the existing notification tone once when a new real-time
+system alert appears, respecting the notification sound preference.
+
 Version 1.2.117 fixes the Real-time Detection page appearing blank by ensuring
 its visible-state CSS takes precedence over Gradio's scoped default-hidden rule.
 

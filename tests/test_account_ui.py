@@ -180,6 +180,23 @@ class AccountUiTests(unittest.TestCase):
         self.assertIn("realtime_clear_log.click(", source)
         self.assertIn("realtime_dismiss_alert.click(", source)
 
+    def test_realtime_alerts_use_the_notification_tone_once_per_alert(self):
+        events = type(app._REALTIME_EVENTS)(maxlen=2)
+        with (
+            patch.object(app, "_REALTIME_EVENTS", events),
+            patch.object(app, "_REALTIME_ACTIVE_ALERT", None),
+        ):
+            app._record_realtime_event("error", "Camera disconnected", alert=True)
+            alert = app._realtime_alert_html()
+
+        self.assertRegex(alert, r'data-aee-realtime-alert-id="\d+"')
+        sound_sync = app._JS_HEAD.split(
+            "function syncAeeRealtimeAlertSound(){", 1
+        )[1].split("\n  document.addEventListener('pointerdown'", 1)[0]
+        self.assertIn("alertId === aeeLastRealtimeAlertSoundId", sound_sync)
+        self.assertIn("playAeeNotificationSound();", sound_sync)
+        self.assertIn("syncAeeRealtimeAlertSound();", app._JS_HEAD)
+
     def test_feedback_controls_have_modern_theme_and_focus_styles(self):
         for css in (
             "#aee-feedback-kind .wrap,#aee-feedback-kind .input-container,",

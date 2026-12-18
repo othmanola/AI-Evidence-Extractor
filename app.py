@@ -1201,6 +1201,7 @@ _REALTIME_LAST_DETECTION_AT = 0.0
 
 def _record_realtime_event(severity, message, alert=False):
     event = {
+        "id": time.time_ns(),
         "time": datetime.now().astimezone().strftime("%H:%M:%S"),
         "severity": severity,
         "message": str(message),
@@ -1261,6 +1262,7 @@ def _realtime_alert_html():
     }.get(alert_type, "Pipeline update")
     return (
         f'<section class="aee-realtime-alert aee-realtime-alert-{severity}" '
+        f'data-aee-realtime-alert-id="{alert["id"]}" '
         f'role="status"><span class="aee-realtime-alert-kicker">'
         f'{_html.escape(severity.upper())} ALERT · '
         f'{_html.escape(alert["time"])}</span>'
@@ -7817,6 +7819,7 @@ _JS_HEAD = r"""
   let aeeNotificationItems = readAeeNotificationItems();
   let aeeNotificationSoundEnabled = true;
   let aeeNotificationAudioContext = null;
+  let aeeLastRealtimeAlertSoundId = null;
   try {
     const savedSound = localStorage.getItem(AEE_NOTIFICATION_SOUND_KEY);
     if (savedSound !== null) aeeNotificationSoundEnabled = savedSound === 'true';
@@ -7958,6 +7961,14 @@ _JS_HEAD = r"""
     else context.resume().then(play).catch(error =>
       console.warn('Could not play the notification sound.', error));
   }
+  function syncAeeRealtimeAlertSound(){
+    const alert = document.querySelector(
+      '#aee-realtime-page .aee-realtime-alert[data-aee-realtime-alert-id]');
+    const alertId = alert && alert.getAttribute('data-aee-realtime-alert-id');
+    if (!alertId || alertId === aeeLastRealtimeAlertSoundId) return;
+    aeeLastRealtimeAlertSoundId = alertId;
+    playAeeNotificationSound();
+  }
   document.addEventListener('pointerdown', unlockAeeNotificationAudio,
     {once:true, passive:true});
   document.addEventListener('keydown', unlockAeeNotificationAudio, {once:true});
@@ -7972,6 +7983,7 @@ _JS_HEAD = r"""
   }
   function syncAeeNotificationState(){
     initializeAeeNotificationCenter();
+    syncAeeRealtimeAlertSound();
     const state = document.querySelector(
       '#aee-notification-state [data-aee-notification-message]');
     const message = state && state.getAttribute('data-aee-notification-message');
