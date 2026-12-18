@@ -2525,6 +2525,9 @@ html[data-theme="light"] .aee-workflow{background:linear-gradient(120deg,#fff,#f
   gap:18px!important;animation:aee-realtime-page-in .2s ease-out both;}
 #aee-realtime-page{display:none!important;}
 body.aee-realtime-page-active #aee-realtime-page{display:flex!important;}
+body.aee-realtime-page-active .gradio-container .contain #aee-realtime-page{
+  display:flex!important;
+}
 body.aee-realtime-page-active #aee-analysis-hero,
 body.aee-realtime-page-active #aee-analysis-workflow,
 body.aee-realtime-page-active #aee-analysis-workspace,

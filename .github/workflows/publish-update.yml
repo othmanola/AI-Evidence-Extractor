@@ -85,6 +85,10 @@ jobs:
             $utf8NoBom
           )
           @"
+          Version 1.2.117 fixes the Real-time Detection page appearing blank by
+          ensuring its active display rule takes precedence over Gradio's scoped
+          default-hidden rule.
+
           Version 1.2.116 moves Real-time Detection to its own standalone workspace,
           separate from uploaded-video analysis. It adds a bounded activity log,
           deduplicated detection-candidate alerts, and pipeline error/recovery

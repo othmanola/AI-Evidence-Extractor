@@ -158,6 +158,11 @@ class AccountUiTests(unittest.TestCase):
         self.assertIn('elem_id="aee-realtime-page"', source)
         self.assertIn('with gr.Tab("Overview")', source)
         self.assertIn("aee-realtime-page-active", app._JS_HEAD)
+        self.assertIn(
+            "body.aee-realtime-page-active .gradio-container .contain "
+            "#aee-realtime-page",
+            app.CSS,
+        )
         self.assertIn("body.aee-realtime-page-active #aee-analysis-workspace", app.CSS)
         self.assertIn('sources=["webcam"]', source)
         self.assertIn("realtime_camera.stream(", source)

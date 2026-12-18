@@ -1,5 +1,8 @@
 # Publishing app updates
 
+Version 1.2.117 fixes the Real-time Detection page appearing blank by ensuring
+its visible-state CSS takes precedence over Gradio's scoped default-hidden rule.
+
 Version 1.2.116 moves Real-time Detection into its own standalone workspace,
 separate from the uploaded-video analysis tabs. It adds a bounded event timeline,
 deduplicated candidate alerts, pipeline error/recovery events, and controls to
