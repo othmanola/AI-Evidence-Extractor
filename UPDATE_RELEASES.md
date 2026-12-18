@@ -1,5 +1,10 @@
 # Publishing app updates
 
+Version 1.2.116 moves Real-time Detection into its own standalone workspace,
+separate from the uploaded-video analysis tabs. It adds a bounded event timeline,
+deduplicated candidate alerts, pipeline error/recovery events, and controls to
+acknowledge alerts or clear the log.
+
 Version 1.2.115 refreshes the dedicated Real-time Detection page with a
 responsive live-camera workspace, clearer pipeline controls, and side-by-side
 source and annotated previews. Its isolated local inference pipeline remains

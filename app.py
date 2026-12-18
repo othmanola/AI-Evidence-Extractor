@@ -5,7 +5,7 @@ import os, json, time, tempfile, shutil, subprocess, logging, re, pickle, math, 
 import queue, threading, csv, io, base64, html as _html
 import uuid
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -1150,6 +1150,7 @@ class RealtimeDetectionPipeline:
             result = results[0] if results else None
             boxes = getattr(result, "boxes", None)
             count = 0
+            detected_labels = Counter()
             if boxes is not None:
                 for box in boxes:
                     class_id = int(box.cls[0])
@@ -1182,12 +1183,131 @@ class RealtimeDetectionPipeline:
                         cv2.LINE_AA,
                     )
                     count += 1
-            return image, count, elapsed_ms, self._model_name, self._device_name
+                    detected_labels[str(label)] += 1
+            return (
+                image, count, elapsed_ms, self._model_name, self._device_name,
+                tuple(sorted(detected_labels.items())),
+            )
 
 
 _REALTIME_PIPELINE = RealtimeDetectionPipeline()
-_REALTIME_ERROR_LOCK = threading.Lock()
+_REALTIME_EVENT_LOCK = threading.RLock()
+_REALTIME_EVENTS = deque(maxlen=50)
+_REALTIME_ACTIVE_ALERT = None
 _REALTIME_LAST_ERROR = None
+_REALTIME_LAST_DETECTIONS = ()
+_REALTIME_LAST_DETECTION_AT = 0.0
+
+
+def _record_realtime_event(severity, message, alert=False):
+    event = {
+        "time": datetime.now().astimezone().strftime("%H:%M:%S"),
+        "severity": severity,
+        "message": str(message),
+    }
+    global _REALTIME_ACTIVE_ALERT
+    with _REALTIME_EVENT_LOCK:
+        _REALTIME_EVENTS.append(event)
+        if alert:
+            _REALTIME_ACTIVE_ALERT = event
+
+
+def _record_realtime_detections(detected_labels):
+    global _REALTIME_LAST_DETECTIONS, _REALTIME_LAST_DETECTION_AT
+    labels = tuple(sorted(
+        (str(label), int(count))
+        for label, count in detected_labels
+        if int(count) > 0
+    ))
+    signature = tuple(label.casefold() for label, _ in labels)
+    if not signature:
+        with _REALTIME_EVENT_LOCK:
+            _REALTIME_LAST_DETECTIONS = ()
+        return
+
+    now = time.monotonic()
+    with _REALTIME_EVENT_LOCK:
+        if (
+            signature == _REALTIME_LAST_DETECTIONS
+            or now - _REALTIME_LAST_DETECTION_AT < 5.0
+        ):
+            return
+        _REALTIME_LAST_DETECTIONS = signature
+        _REALTIME_LAST_DETECTION_AT = now
+    summary = ", ".join(f"{label} × {count}" for label, count in labels)
+    _record_realtime_event(
+        "warning",
+        f"Detection candidate: {summary}. Verify against the original camera view.",
+        alert=True,
+    )
+
+
+def _realtime_alert_html():
+    with _REALTIME_EVENT_LOCK:
+        alert = dict(_REALTIME_ACTIVE_ALERT) if _REALTIME_ACTIVE_ALERT else None
+    if alert is None:
+        return (
+            '<section class="aee-realtime-alert aee-realtime-alert-idle" '
+            'role="status"><span class="aee-realtime-alert-kicker">SYSTEM STATUS</span>'
+            '<strong>No active alerts</strong><p>Connect a model and start the camera. '
+            'Detection candidates require human verification.</p></section>'
+        )
+    alert_type = alert["severity"]
+    severity = alert_type if alert_type in {"warning", "error"} else "info"
+    title = {
+        "warning": "Detection candidate",
+        "error": "Pipeline error",
+        "success": "Pipeline recovered",
+    }.get(alert_type, "Pipeline update")
+    return (
+        f'<section class="aee-realtime-alert aee-realtime-alert-{severity}" '
+        f'role="status"><span class="aee-realtime-alert-kicker">'
+        f'{_html.escape(severity.upper())} ALERT · '
+        f'{_html.escape(alert["time"])}</span>'
+        f'<strong>{_html.escape(title)}</strong>'
+        f'<p>{_html.escape(alert["message"])}</p></section>'
+    )
+
+
+def _realtime_event_log_html():
+    with _REALTIME_EVENT_LOCK:
+        events = tuple(reversed(_REALTIME_EVENTS))
+    if not events:
+        return (
+            '<div class="aee-realtime-log-empty"><strong>No events yet</strong>'
+            '<span>Connection, detection, and pipeline events will appear here.</span></div>'
+        )
+    rows = []
+    for event in events:
+        severity = event["severity"] if event["severity"] in {
+            "info", "success", "warning", "error"
+        } else "info"
+        rows.append(
+            f'<li class="aee-realtime-log-entry aee-realtime-log-{severity}">'
+            f'<time>{_html.escape(event["time"])}</time>'
+            f'<span class="aee-realtime-log-indicator" aria-hidden="true"></span>'
+            f'<span class="aee-realtime-log-message">'
+            f'{_html.escape(event["message"])}</span></li>'
+        )
+    return '<ol class="aee-realtime-log-list" role="log" aria-live="off">' + "".join(rows) + '</ol>'
+
+
+def _realtime_monitor_update():
+    return _realtime_alert_html(), _realtime_event_log_html()
+
+
+def _clear_realtime_event_log():
+    with _REALTIME_EVENT_LOCK:
+        _REALTIME_EVENTS.clear()
+    return _realtime_event_log_html()
+
+
+def _dismiss_realtime_alert():
+    global _REALTIME_ACTIVE_ALERT
+    with _REALTIME_EVENT_LOCK:
+        _REALTIME_ACTIVE_ALERT = None
+    _record_realtime_event("info", "Active alert acknowledged.")
+    return _realtime_alert_html()
 
 
 def _realtime_model_choices():
@@ -1219,7 +1339,9 @@ def _realtime_model_choices():
 
 def _connect_realtime_model(model_path):
     if not model_path:
-        return "Choose a configured detector model first."
+        message = "Choose a configured detector model first."
+        _record_realtime_event("warning", message, alert=True)
+        return message
     try:
         choices, _ = _realtime_model_choices()
         model_name = next(
@@ -1227,14 +1349,30 @@ def _connect_realtime_model(model_path):
              if path == model_path),
             Path(model_path).stem,
         )
-        return _REALTIME_PIPELINE.connect(model_path, model_name)
+        status = _REALTIME_PIPELINE.connect(model_path, model_name)
+        _record_realtime_event("success", f"Detector connected: {model_name}.")
+        return status
     except Exception as exc:
         log.exception("Could not connect the real-time detector")
-        return f"Could not connect the real-time detector: {exc}"
+        message = f"Could not connect the real-time detector: {exc}"
+        _record_realtime_event("error", message, alert=True)
+        return message
 
 
 def _disconnect_realtime_model():
-    return _REALTIME_PIPELINE.disconnect()
+    status = _REALTIME_PIPELINE.disconnect()
+    _record_realtime_event("info", "Detector disconnected.")
+    return status
+
+
+def _connect_realtime_model_ui(model_path):
+    status = _connect_realtime_model(model_path)
+    return status, *_realtime_monitor_update()
+
+
+def _disconnect_realtime_model_ui():
+    status = _disconnect_realtime_model()
+    return status, *_realtime_monitor_update()
 
 
 def _refresh_realtime_model_choices(selected_path=None):
@@ -1253,24 +1391,43 @@ def _realtime_detect_frame(frame):
     if frame is None:
         return None, "Waiting for a camera frame."
     try:
-        annotated, count, elapsed_ms, model_name, device_name = (
+        annotated, count, elapsed_ms, model_name, device_name, detected_labels = (
             _REALTIME_PIPELINE.detect_frame(frame)
         )
-        with _REALTIME_ERROR_LOCK:
+        with _REALTIME_EVENT_LOCK:
+            recovered = _REALTIME_LAST_ERROR is not None
             _REALTIME_LAST_ERROR = None
+        if recovered:
+            _record_realtime_event(
+                "success", "Live detection recovered.", alert=True
+            )
+        _record_realtime_detections(detected_labels)
         status = (
             f"Live · {model_name} · {device_name} · {count} detections · "
             f"{elapsed_ms:.0f} ms"
         )
         return annotated, status
     except RuntimeError as exc:
+        message = str(exc)
+        with _REALTIME_EVENT_LOCK:
+            should_log = message != _REALTIME_LAST_ERROR
+            _REALTIME_LAST_ERROR = message
+        if should_log:
+            _record_realtime_event("warning", message, alert=True)
         return frame, str(exc)
     except Exception as exc:
         message = str(exc)
-        with _REALTIME_ERROR_LOCK:
+        with _REALTIME_EVENT_LOCK:
             if message != _REALTIME_LAST_ERROR:
                 log.exception("Real-time frame detection failed")
                 _REALTIME_LAST_ERROR = message
+                should_log = True
+            else:
+                should_log = False
+        if should_log:
+            _record_realtime_event(
+                "error", f"Real-time detection failed: {message}", alert=True
+            )
         return frame, f"Real-time detection failed: {message}"
 
 
@@ -2364,7 +2521,18 @@ html[data-theme="light"] .aee-workflow{background:linear-gradient(120deg,#fff,#f
 .aee-upload-shell{min-width:0!important;}
 .aee-config-shell .aee-card{height:100%;box-sizing:border-box;}
 .aee-tabs [role="tabpanel"]{padding:6px 2px 2px;}
-.aee-realtime-page{max-width:1560px!important;margin:0 auto!important;gap:18px!important;}
+.aee-realtime-page{width:100%!important;max-width:1560px!important;margin:0 auto!important;
+  gap:18px!important;animation:aee-realtime-page-in .2s ease-out both;}
+#aee-realtime-page{display:none!important;}
+body.aee-realtime-page-active #aee-realtime-page{display:flex!important;}
+body.aee-realtime-page-active #aee-analysis-hero,
+body.aee-realtime-page-active #aee-analysis-workflow,
+body.aee-realtime-page-active #aee-analysis-workspace,
+body.aee-realtime-page-active #aee-analysis-progress,
+body.aee-realtime-page-active .aee-tabs,
+body.aee-realtime-page-active #aee-app-footer{display:none!important;}
+@keyframes aee-realtime-page-in{from{opacity:0;transform:translateY(5px);}
+  to{opacity:1;transform:translateY(0);}}
 .aee-realtime-hero{
   position:relative;overflow:hidden;padding:clamp(24px,4vw,38px);
   border:1px solid rgba(96,165,250,.2);border-radius:24px;
@@ -2383,7 +2551,7 @@ html[data-theme="light"] .aee-workflow{background:linear-gradient(120deg,#fff,#f
   color:#93c5fd;font-size:.68rem;font-weight:750;letter-spacing:.14em;text-transform:uppercase;}
 .aee-realtime-eyebrow:before{content:'';width:8px;height:8px;border-radius:50%;
   background:#34d399;box-shadow:0 0 14px rgba(52,211,153,.7);}
-.aee-realtime-hero h2{margin:0;color:#f8fafc;font-size:clamp(1.7rem,3.8vw,2.55rem);
+.aee-realtime-hero h1,.aee-realtime-hero h2{margin:0;color:#f8fafc;font-size:clamp(1.7rem,3.8vw,2.55rem);
   font-weight:760;letter-spacing:-.055em;line-height:1.12;}
 .aee-realtime-hero p{max-width:720px;margin:12px 0 0;color:#cbd5e1;
   font-size:.91rem;line-height:1.7;}
@@ -2416,6 +2584,62 @@ html[data-theme="light"] .aee-workflow{background:linear-gradient(120deg,#fff,#f
   border-radius:15px!important;background:rgba(2,6,23,.44)!important;
 }
 .aee-realtime-image label{font-size:.75rem!important;font-weight:680!important;}
+.aee-realtime-monitoring{align-items:stretch!important;gap:16px!important;}
+.aee-realtime-alert-card,.aee-realtime-log-card{
+  min-width:0!important;padding:18px!important;border:1px solid var(--border-strong)!important;
+  border-radius:18px!important;background:linear-gradient(145deg,rgba(15,23,42,.72),
+    rgba(10,15,28,.76))!important;box-shadow:0 18px 48px -38px rgba(0,0,0,.8);
+}
+.aee-realtime-card-heading{align-items:center!important;justify-content:space-between!important;
+  gap:10px!important;margin-bottom:12px!important;}
+.aee-realtime-card-kicker{display:block;color:#93c5fd;font-size:.59rem;font-weight:760;
+  letter-spacing:.14em;}
+.aee-realtime-card-heading h2{margin:4px 0 0;color:var(--text);font-size:.98rem;
+  font-weight:740;letter-spacing:-.02em;}
+.aee-realtime-alert{
+  min-height:124px;box-sizing:border-box;padding:15px;border:1px solid rgba(148,163,184,.16);
+  border-radius:13px;background:rgba(148,163,184,.055);
+}
+.aee-realtime-alert-kicker{display:block;margin-bottom:9px;color:#94a3b8;
+  font-size:.58rem;font-weight:750;letter-spacing:.11em;}
+.aee-realtime-alert strong{display:block;color:var(--text);font-size:.85rem;font-weight:720;}
+.aee-realtime-alert p{margin:6px 0 0;color:var(--text-muted);font-size:.72rem;line-height:1.55;}
+.aee-realtime-alert-warning{border-color:rgba(245,158,11,.3);background:rgba(245,158,11,.075);}
+.aee-realtime-alert-warning .aee-realtime-alert-kicker{color:#fbbf24;}
+.aee-realtime-alert-error{border-color:rgba(248,113,113,.32);background:rgba(239,68,68,.08);}
+.aee-realtime-alert-error .aee-realtime-alert-kicker{color:#fca5a5;}
+.aee-realtime-alert-info{border-color:rgba(96,165,250,.25);background:rgba(59,130,246,.07);}
+.aee-realtime-alert-info .aee-realtime-alert-kicker{color:#93c5fd;}
+.aee-realtime-alert-idle{border-color:rgba(52,211,153,.2);background:rgba(16,185,129,.045);}
+.aee-realtime-alert-idle .aee-realtime-alert-kicker{color:#6ee7b7;}
+.aee-realtime-dismiss-alert button,.aee-realtime-clear-log button{
+  min-height:34px!important;padding:0 11px!important;border-radius:10px!important;
+  font-size:.67rem!important;
+}
+.aee-realtime-log-list{display:grid;gap:0;max-height:292px;margin:0;padding:0 3px 0 0;
+  overflow:auto;list-style:none;overscroll-behavior:contain;}
+.aee-realtime-log-entry{display:grid;grid-template-columns:58px 8px minmax(0,1fr);
+  align-items:start;gap:10px;padding:11px 5px;border-bottom:1px solid rgba(148,163,184,.1);}
+.aee-realtime-log-entry:last-child{border-bottom:0;}
+.aee-realtime-log-entry time{padding-top:2px;color:var(--text-subtle);
+  font:500 .62rem 'JetBrains Mono',Consolas,monospace;}
+.aee-realtime-log-indicator{width:7px;height:7px;margin-top:5px;border-radius:50%;
+  background:#60a5fa;box-shadow:0 0 10px rgba(96,165,250,.4);}
+.aee-realtime-log-message{color:var(--text-muted);font-size:.7rem;line-height:1.5;
+  overflow-wrap:anywhere;}
+.aee-realtime-log-success .aee-realtime-log-indicator{background:#34d399;}
+.aee-realtime-log-warning .aee-realtime-log-indicator{background:#fbbf24;
+  box-shadow:0 0 10px rgba(251,191,36,.38);}
+.aee-realtime-log-error .aee-realtime-log-indicator{background:#f87171;
+  box-shadow:0 0 10px rgba(248,113,113,.38);}
+.aee-realtime-log-empty{display:grid;min-height:110px;place-content:center;gap:5px;
+  text-align:center;color:var(--text-muted);}
+.aee-realtime-log-empty strong{color:var(--text);font-size:.77rem;}
+.aee-realtime-log-empty span{font-size:.67rem;}
+body.aee-realtime-page-active .aee-nav-item[data-aee-nav-tab="Real-time Detection"],
+body:not(.aee-realtime-page-active) .aee-nav-item[data-aee-nav-tab="Overview"]{
+  color:#f8fafc;border-color:rgba(96,165,250,.24);background:rgba(59,130,246,.13);
+}
 html[data-theme="light"] .aee-realtime-hero{
   border-color:rgba(37,99,235,.17);
   background:radial-gradient(700px 280px at 100% 0%,rgba(96,165,250,.22),transparent 68%),
@@ -2429,10 +2653,27 @@ html[data-theme="light"] .aee-realtime-setup,html[data-theme="light"] .aee-realt
 html[data-theme="light"] .aee-realtime-image .image-container{
   border-color:rgba(121,98,83,.2)!important;background:rgba(255,255,255,.66)!important;
 }
+html[data-theme="light"] .aee-realtime-alert-card,
+html[data-theme="light"] .aee-realtime-log-card{
+  border-color:rgba(121,98,83,.2)!important;
+  background:linear-gradient(145deg,rgba(255,248,233,.96),rgba(248,231,200,.78))!important;
+  box-shadow:0 16px 42px -34px rgba(121,98,83,.35);
+}
+html[data-theme="light"] .aee-realtime-card-heading h2,
+html[data-theme="light"] .aee-realtime-alert strong,
+html[data-theme="light"] .aee-realtime-log-empty strong{color:#554237;}
+html[data-theme="light"] .aee-realtime-card-kicker{color:#2563eb;}
+html[data-theme="light"] .aee-realtime-alert p,
+html[data-theme="light"] .aee-realtime-log-message{color:#796253;}
+html[data-theme="light"] .aee-realtime-alert-warning{background:rgba(245,158,11,.09);}
+html[data-theme="light"] .aee-realtime-alert-error{background:rgba(239,68,68,.08);}
+html[data-theme="light"] .aee-realtime-alert-idle{background:rgba(16,185,129,.055);}
 @media(max-width:900px){
   .aee-realtime-layout{flex-direction:column!important;}
   .aee-realtime-layout>.column{width:100%!important;min-width:0!important;}
   .aee-realtime-image .image-container{min-height:230px;}
+  .aee-realtime-monitoring{flex-direction:column!important;}
+  .aee-realtime-monitoring>.column{width:100%!important;min-width:0!important;}
 }
 @media(max-width:640px){
   .aee-realtime-setup,.aee-realtime-feed{padding:14px;border-radius:16px;}
@@ -7842,9 +8083,16 @@ _JS_HEAD = r"""
           name.toLowerCase().replace(/\s+/g, '-');
         activateAeeUtilityWindow(windowName); return;
       }
-      const tab = Array.from(document.querySelectorAll('.aee-tabs [role="tab"]'))
-        .find(candidate => candidate.textContent.trim() === name);
-      if (tab) tab.click();
+      const showRealtime = name === 'Real-time Detection';
+      document.body.classList.toggle('aee-realtime-page-active', showRealtime);
+      document.querySelectorAll('.aee-nav-item[data-aee-nav-tab]')
+        .forEach(button => button.removeAttribute('aria-current'));
+      item.setAttribute('aria-current', 'page');
+      if (!showRealtime){
+        const tab = Array.from(document.querySelectorAll('.aee-tabs [role="tab"]'))
+          .find(candidate => candidate.textContent.trim() === name);
+        if (tab) tab.click();
+      }
       setAeeNavigation(false);
     }
     const settingsItem = event.target.closest('[data-aee-settings-section]');
@@ -10512,10 +10760,14 @@ def build_ui():
     with gr.Blocks(title="AI Evidence Extractor", analytics_enabled=False) as app:
         gr.HTML(_side_navigation_html(), elem_id="aee-nav-host")
         notification_state = gr.HTML(value="", elem_id="aee-notification-state")
-        gr.HTML(_hero_html(info))
-        gr.HTML(_workflow_html())
+        gr.HTML(_hero_html(info), elem_id="aee-analysis-hero")
+        gr.HTML(_workflow_html(), elem_id="aee-analysis-workflow")
 
-        with gr.Row(equal_height=False, elem_classes="aee-workspace"):
+        with gr.Row(
+            equal_height=False,
+            elem_id="aee-analysis-workspace",
+            elem_classes="aee-workspace",
+        ):
             with gr.Column(scale=5, min_width=440, elem_classes="aee-upload-shell"):
                 gr.HTML(_upload_header_html())
 
@@ -10556,95 +10808,6 @@ def build_ui():
         progress_html = gr.HTML(value="", elem_id="aee-analysis-progress")
 
         with gr.Tabs(elem_classes="aee-tabs"):
-            with gr.Tab("Real-time Detection", elem_classes="aee-realtime-page"):
-                gr.HTML(
-                    '<section class="aee-realtime-hero">'
-                    '<div class="aee-realtime-eyebrow">Live camera workspace</div>'
-                    '<h2>Real-time Detection</h2>'
-                    '<p>Inspect a live camera stream with one selected detector. '
-                    'This page uses an independent inference pipeline, leaving your '
-                    'video-analysis models and settings untouched.</p>'
-                    '<div class="aee-realtime-highlights">'
-                    '<span class="aee-realtime-highlight">'
-                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-                    'stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" '
-                    'height="13" rx="2"/><path d="m8 6 1.5-2h5L16 6"/><circle cx="12" '
-                    'cy="12.5" r="3"/></svg>Local camera processing</span>'
-                    '<span class="aee-realtime-highlight">'
-                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-                    'stroke-width="1.8" aria-hidden="true"><path d="M12 3 4 6v5c0 5 3.4 '
-                    '8.5 8 10 4.6-1.5 8-5 8-10V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>'
-                    'Independent model pipeline</span>'
-                    '<span class="aee-realtime-highlight">'
-                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-                    'stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M7 4v6m10-6v6'
-                    'M5 11h14v9H5z"/><path d="m9 15 6 3m0-3-6 3"/></svg>'
-                    'Frames are not saved</span>'
-                    '</div></section>',
-                )
-                with gr.Row(elem_classes="aee-realtime-layout"):
-                    with gr.Column(
-                        scale=1, min_width=280, elem_classes="aee-realtime-setup"
-                    ):
-                        gr.HTML(
-                            '<h3 class="aee-realtime-section-heading">Pipeline setup</h3>'
-                            '<p class="aee-realtime-section-copy">Choose one configured '
-                            'model, then connect it to the live camera stream.</p>'
-                        )
-                        realtime_model = gr.Dropdown(
-                            label="Detector model",
-                            choices=realtime_model_choices,
-                            value=(
-                                realtime_model_choices[0][1]
-                                if realtime_model_choices else None
-                            ),
-                            interactive=bool(realtime_model_choices),
-                        )
-                        with gr.Row():
-                            realtime_connect = gr.Button(
-                                "Connect model", variant="primary", size="lg",
-                                elem_classes="aee-realtime-connect")
-                            realtime_disconnect = gr.Button(
-                                "Disconnect", size="lg",
-                                elem_classes="aee-realtime-disconnect")
-                        realtime_refresh = gr.Button(
-                            "Refresh available models", size="sm",
-                            elem_classes="aee-realtime-refresh")
-                        realtime_status = gr.Textbox(
-                            label="Pipeline status",
-                            value=realtime_model_status,
-                            interactive=False,
-                            lines=2,
-                            elem_id="aee-realtime-status",
-                        )
-                        gr.HTML(
-                            '<p class="aee-realtime-section-copy">One model at a time · '
-                            '512 px input · 0.30 confidence. Speed depends on model and '
-                            'hardware. Use the camera control to stop the stream.</p>'
-                        )
-                    with gr.Column(
-                        scale=2, min_width=320, elem_classes="aee-realtime-feed"
-                    ):
-                        gr.HTML(
-                            '<h3 class="aee-realtime-section-heading">Live camera feed</h3>'
-                            '<p class="aee-realtime-section-copy">Start the webcam input '
-                            'to view the source and annotated detections side by side.</p>'
-                        )
-                        with gr.Row():
-                            realtime_camera = gr.Image(
-                                label="Camera preview",
-                                sources=["webcam"],
-                                type="numpy",
-                                streaming=True,
-                                elem_classes="aee-realtime-image",
-                            )
-                            realtime_output = gr.Image(
-                                label="Detection output",
-                                type="numpy",
-                                interactive=False,
-                                elem_classes="aee-realtime-image",
-                            )
-
             with gr.Tab("Overview"):
                 with gr.Column(elem_id="aee-master-wrap",
                                elem_classes="aee-master-wrap"):
@@ -10732,6 +10895,117 @@ def build_ui():
                     value=_history_dataframe(), headers=HISTORY_COLUMNS,
                     datatype=["str", "str", "number", "number", "str", "str"],
                     interactive=False, wrap=True, show_row_numbers=True)
+
+        with gr.Column(
+            elem_id="aee-realtime-page",
+            elem_classes="aee-realtime-page",
+        ):
+            gr.HTML(
+                '<section class="aee-realtime-hero">'
+                '<div class="aee-realtime-eyebrow">Dedicated live workspace</div>'
+                '<h1>Real-time Detection</h1>'
+                '<p>Connect one local detector and monitor a live camera stream. '
+                'This independent page keeps real-time inference separate from '
+                'uploaded-video analysis.</p>'
+                '<div class="aee-realtime-highlights">'
+                '<span class="aee-realtime-highlight">Local processing</span>'
+                '<span class="aee-realtime-highlight">Single-model pipeline</span>'
+                '<span class="aee-realtime-highlight">Camera frames are not saved</span>'
+                '</div></section>'
+            )
+            with gr.Row(elem_classes="aee-realtime-layout"):
+                with gr.Column(
+                    scale=1, min_width=280, elem_classes="aee-realtime-setup"
+                ):
+                    gr.HTML(
+                        '<h2 class="aee-realtime-section-heading">Pipeline setup</h2>'
+                        '<p class="aee-realtime-section-copy">Select a configured '
+                        'checkpoint, then connect it before starting the camera.</p>'
+                    )
+                    realtime_model = gr.Dropdown(
+                        label="Detector model",
+                        choices=realtime_model_choices,
+                        value=(
+                            realtime_model_choices[0][1]
+                            if realtime_model_choices else None
+                        ),
+                        interactive=bool(realtime_model_choices),
+                    )
+                    with gr.Row():
+                        realtime_connect = gr.Button(
+                            "Connect model", variant="primary", size="lg",
+                            elem_classes="aee-realtime-connect")
+                        realtime_disconnect = gr.Button(
+                            "Disconnect", size="lg",
+                            elem_classes="aee-realtime-disconnect")
+                    realtime_refresh = gr.Button(
+                        "Refresh available models", size="sm",
+                        elem_classes="aee-realtime-refresh")
+                    realtime_status = gr.Textbox(
+                        label="Pipeline status",
+                        value=realtime_model_status,
+                        interactive=False,
+                        lines=2,
+                        elem_id="aee-realtime-status",
+                    )
+                    gr.HTML(
+                        '<p class="aee-realtime-section-copy">512 px input · 0.30 '
+                        'confidence. Detection speed depends on model and hardware. '
+                        'Stop the webcam using its camera control.</p>'
+                    )
+                with gr.Column(
+                    scale=2, min_width=320, elem_classes="aee-realtime-feed"
+                ):
+                    gr.HTML(
+                        '<h2 class="aee-realtime-section-heading">Live camera feed</h2>'
+                        '<p class="aee-realtime-section-copy">View the source and '
+                        'annotated detections side by side.</p>'
+                    )
+                    with gr.Row():
+                        realtime_camera = gr.Image(
+                            label="Camera preview",
+                            sources=["webcam"],
+                            type="numpy",
+                            streaming=True,
+                            elem_classes="aee-realtime-image",
+                        )
+                        realtime_output = gr.Image(
+                            label="Detection output",
+                            type="numpy",
+                            interactive=False,
+                            elem_classes="aee-realtime-image",
+                        )
+            with gr.Row(elem_classes="aee-realtime-monitoring"):
+                with gr.Column(
+                    scale=1, min_width=260, elem_classes="aee-realtime-alert-card"
+                ):
+                    with gr.Row(elem_classes="aee-realtime-card-heading"):
+                        gr.HTML(
+                            '<div><span class="aee-realtime-card-kicker">REVIEW '
+                            'QUEUE</span><h2>Live alerts</h2></div>'
+                        )
+                        realtime_dismiss_alert = gr.Button(
+                            "Acknowledge", size="sm",
+                            elem_classes="aee-realtime-dismiss-alert")
+                    realtime_alert = gr.HTML(value=_realtime_alert_html())
+                with gr.Column(
+                    scale=2, min_width=320, elem_classes="aee-realtime-log-card"
+                ):
+                    with gr.Row(elem_classes="aee-realtime-card-heading"):
+                        gr.HTML(
+                            '<div><span class="aee-realtime-card-kicker">RECENT '
+                            'ACTIVITY</span><h2>Event log</h2></div>'
+                        )
+                        realtime_clear_log = gr.Button(
+                            "Clear log", size="sm",
+                            elem_classes="aee-realtime-clear-log")
+                    realtime_event_log = gr.HTML(value=_realtime_event_log_html())
+            realtime_monitor = gr.Timer(value=1, active=True)
+            realtime_monitor.tick(
+                fn=_realtime_monitor_update,
+                outputs=[realtime_alert, realtime_event_log],
+                queue=False,
+            )
 
         history_items = _history_list_items()
         history_selected = history_items[0]["id"] if history_items else None
@@ -11215,7 +11489,8 @@ def build_ui():
             · {info.get('n_models',0)} models · Learned Fusion
             <br><span style="opacity:.6;font-size:.7rem;">
             Shortcuts · <b>A</b> analyze · <b>⌘K</b> palette ·
-            <b>T</b> theme · <b>1–8</b> tabs</span></div>""")
+            <b>T</b> theme · <b>1–8</b> tabs</span></div>""",
+            elem_id="aee-app-footer")
 
         rows_state = gr.State([]); caps_state = gr.State([])
         sums_state = gr.State([]); cam_heat_state = gr.State([])
@@ -11275,20 +11550,32 @@ def build_ui():
             fn=process_batch, inputs=[video_input, *CASE_INPUTS, high_accuracy],
             outputs=OUT, show_progress="hidden", api_name="analyze")
         realtime_connect.click(
-            fn=_connect_realtime_model,
+            fn=_connect_realtime_model_ui,
             inputs=[realtime_model],
-            outputs=[realtime_status],
+            outputs=[realtime_status, realtime_alert, realtime_event_log],
         )
         realtime_disconnect.click(
-            fn=_disconnect_realtime_model,
+            fn=_disconnect_realtime_model_ui,
             inputs=[],
-            outputs=[realtime_status],
+            outputs=[realtime_status, realtime_alert, realtime_event_log],
             queue=False,
         )
         realtime_refresh.click(
             fn=_refresh_realtime_model_choices,
             inputs=[realtime_model],
             outputs=[realtime_model, realtime_status],
+            queue=False,
+        )
+        realtime_clear_log.click(
+            fn=_clear_realtime_event_log,
+            inputs=[],
+            outputs=[realtime_event_log],
+            queue=False,
+        )
+        realtime_dismiss_alert.click(
+            fn=_dismiss_realtime_alert,
+            inputs=[],
+            outputs=[realtime_alert],
             queue=False,
         )
         realtime_camera.stream(

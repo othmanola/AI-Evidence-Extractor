@@ -85,6 +85,12 @@ jobs:
             $utf8NoBom
           )
           @"
+          Version 1.2.116 moves Real-time Detection to its own standalone workspace,
+          separate from uploaded-video analysis. It adds a bounded activity log,
+          deduplicated detection-candidate alerts, and pipeline error/recovery
+          events with controls to acknowledge alerts or clear the log. Candidate
+          detections remain review leads and require human verification.
+
           Version 1.2.115 refreshes the dedicated Real-time Detection page with a
           responsive live-camera workspace, clearer pipeline controls, and a
           side-by-side source and annotated preview. Its isolated local inference

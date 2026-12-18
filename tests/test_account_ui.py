@@ -44,7 +44,7 @@ class AccountUiTests(unittest.TestCase):
                 ),
             ):
                 status = pipeline.connect(str(weights), "Dedicated detector")
-                annotated, count, elapsed_ms, model_name, device = (
+                annotated, count, elapsed_ms, model_name, device, labels = (
                     pipeline.detect_frame(frame)
                 )
 
@@ -57,9 +57,72 @@ class AccountUiTests(unittest.TestCase):
         self.assertEqual(predict_args["half"], False)
         self.assertIn("Dedicated detector", status)
         self.assertEqual((count, model_name, device), (1, "Dedicated detector", "CPU"))
+        self.assertEqual(labels, (("Firearm", 1),))
         self.assertGreaterEqual(elapsed_ms, 0)
         self.assertTrue(app.np.any(annotated))
         self.assertFalse(app.np.any(frame))
+
+    def test_realtime_event_log_is_bounded_and_escapes_event_text(self):
+        events = type(app._REALTIME_EVENTS)(maxlen=2)
+        with (
+            patch.object(app, "_REALTIME_EVENTS", events),
+            patch.object(app, "_REALTIME_ACTIVE_ALERT", None),
+        ):
+            app._record_realtime_event("info", "Earlier event")
+            app._record_realtime_event("warning", "Candidate <script>bad</script>", alert=True)
+            app._record_realtime_event("success", "Detector recovered")
+            rendered_log = app._realtime_event_log_html()
+            rendered_alert = app._realtime_alert_html()
+
+        self.assertNotIn("Earlier event", rendered_log)
+        self.assertIn("Detector recovered", rendered_log)
+        self.assertNotIn("<script>", rendered_log)
+        self.assertIn("&lt;script&gt;bad&lt;/script&gt;", rendered_alert)
+        self.assertIn("aee-realtime-alert-warning", rendered_alert)
+
+    def test_realtime_detection_events_are_deduplicated_until_detection_clears(self):
+        events = type(app._REALTIME_EVENTS)(maxlen=50)
+        with (
+            patch.object(app, "_REALTIME_EVENTS", events),
+            patch.object(app, "_REALTIME_ACTIVE_ALERT", None),
+            patch.object(app, "_REALTIME_LAST_DETECTIONS", ()),
+            patch.object(app, "_REALTIME_LAST_DETECTION_AT", 0.0),
+            patch.object(app.time, "monotonic", side_effect=[10.0, 10.1, 16.0]),
+        ):
+            app._record_realtime_detections((("Firearm", 1),))
+            app._record_realtime_detections((("Firearm", 1),))
+            app._record_realtime_detections(())
+            app._record_realtime_detections((("Firearm", 1),))
+
+        self.assertEqual(len(events), 2)
+
+    def test_realtime_frame_errors_are_deduplicated_and_recovery_updates_alert(self):
+        frame = app.np.zeros((8, 8, 3), dtype=app.np.uint8)
+        events = type(app._REALTIME_EVENTS)(maxlen=50)
+        with (
+            patch.object(app, "_REALTIME_EVENTS", events),
+            patch.object(app, "_REALTIME_ACTIVE_ALERT", None),
+            patch.object(app, "_REALTIME_LAST_ERROR", None),
+            patch.object(app, "_REALTIME_LAST_DETECTIONS", ()),
+            patch.object(
+                app._REALTIME_PIPELINE,
+                "detect_frame",
+                side_effect=[
+                    RuntimeError("camera/model unavailable"),
+                    RuntimeError("camera/model unavailable"),
+                    (frame, 0, 9.0, "Test model", "CPU", ()),
+                ],
+            ),
+        ):
+            app._realtime_detect_frame(frame)
+            app._realtime_detect_frame(frame)
+            app._realtime_detect_frame(frame)
+            log_html = app._realtime_event_log_html()
+            alert_html = app._realtime_alert_html()
+
+        self.assertEqual(log_html.count("camera/model unavailable"), 1)
+        self.assertIn("Live detection recovered.", log_html)
+        self.assertIn("Pipeline recovered", alert_html)
 
     def test_realtime_pipeline_requires_a_configured_model_before_inference(self):
         pipeline = app.RealtimeDetectionPipeline()
@@ -91,22 +154,26 @@ class AccountUiTests(unittest.TestCase):
     def test_realtime_detection_page_has_own_camera_stream_and_navigation(self):
         source = Path(app.__file__).read_text(encoding="utf-8")
         navigation = app._side_navigation_html()
-        self.assertIn(
-            'with gr.Tab("Real-time Detection", elem_classes="aee-realtime-page")',
-            source,
-        )
+        self.assertNotIn('with gr.Tab("Real-time Detection"', source)
+        self.assertIn('elem_id="aee-realtime-page"', source)
+        self.assertIn('with gr.Tab("Overview")', source)
+        self.assertIn("aee-realtime-page-active", app._JS_HEAD)
+        self.assertIn("body.aee-realtime-page-active #aee-analysis-workspace", app.CSS)
         self.assertIn('sources=["webcam"]', source)
         self.assertIn("realtime_camera.stream(", source)
         self.assertIn("stream_every=0.1", source)
         self.assertIn("concurrency_limit=1", source)
         self.assertIn("data-aee-nav-tab=\"Real-time Detection\"", navigation)
-        self.assertIn("video-analysis models", source)
-        self.assertIn("Local camera processing", source)
-        self.assertIn("Frames are not saved", source)
+        self.assertIn("uploaded-video analysis", source)
+        self.assertIn("Local processing", source)
+        self.assertIn("Camera frames are not saved", source)
         self.assertIn('elem_classes="aee-realtime-setup"', source)
         self.assertIn('elem_classes="aee-realtime-feed"', source)
         self.assertIn(".aee-realtime-hero", app.CSS)
         self.assertIn("@media(max-width:900px)", app.CSS)
+        self.assertIn("realtime_monitor.tick(", source)
+        self.assertIn("realtime_clear_log.click(", source)
+        self.assertIn("realtime_dismiss_alert.click(", source)
 
     def test_feedback_controls_have_modern_theme_and_focus_styles(self):
         for css in (
