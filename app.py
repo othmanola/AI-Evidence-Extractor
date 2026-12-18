@@ -2364,6 +2364,81 @@ html[data-theme="light"] .aee-workflow{background:linear-gradient(120deg,#fff,#f
 .aee-upload-shell{min-width:0!important;}
 .aee-config-shell .aee-card{height:100%;box-sizing:border-box;}
 .aee-tabs [role="tabpanel"]{padding:6px 2px 2px;}
+.aee-realtime-page{max-width:1560px!important;margin:0 auto!important;gap:18px!important;}
+.aee-realtime-hero{
+  position:relative;overflow:hidden;padding:clamp(24px,4vw,38px);
+  border:1px solid rgba(96,165,250,.2);border-radius:24px;
+  background:
+    radial-gradient(700px 280px at 100% 0%,rgba(59,130,246,.2),transparent 68%),
+    linear-gradient(125deg,rgba(15,23,42,.96),rgba(17,24,39,.84) 58%,rgba(30,41,59,.76));
+  box-shadow:0 24px 70px -48px rgba(37,99,235,.65),inset 0 1px rgba(255,255,255,.07);
+}
+.aee-realtime-hero:after{
+  content:'';position:absolute;right:-58px;bottom:-130px;width:300px;height:300px;
+  border:1px solid rgba(96,165,250,.12);border-radius:50%;
+  box-shadow:0 0 0 32px rgba(96,165,250,.025),0 0 0 64px rgba(96,165,250,.02);
+  pointer-events:none;
+}
+.aee-realtime-eyebrow{display:flex;align-items:center;gap:9px;margin-bottom:12px;
+  color:#93c5fd;font-size:.68rem;font-weight:750;letter-spacing:.14em;text-transform:uppercase;}
+.aee-realtime-eyebrow:before{content:'';width:8px;height:8px;border-radius:50%;
+  background:#34d399;box-shadow:0 0 14px rgba(52,211,153,.7);}
+.aee-realtime-hero h2{margin:0;color:#f8fafc;font-size:clamp(1.7rem,3.8vw,2.55rem);
+  font-weight:760;letter-spacing:-.055em;line-height:1.12;}
+.aee-realtime-hero p{max-width:720px;margin:12px 0 0;color:#cbd5e1;
+  font-size:.91rem;line-height:1.7;}
+.aee-realtime-highlights{display:flex;flex-wrap:wrap;gap:9px;margin-top:22px;}
+.aee-realtime-highlight{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;
+  border:1px solid rgba(148,163,184,.17);border-radius:999px;
+  background:rgba(15,23,42,.38);color:#e2e8f0;font-size:.7rem;font-weight:620;}
+.aee-realtime-highlight svg{width:14px;height:14px;color:#93c5fd;flex:none;}
+.aee-realtime-setup,.aee-realtime-feed{
+  min-width:0;padding:20px;border:1px solid var(--border-strong);border-radius:20px;
+  background:linear-gradient(145deg,rgba(15,23,42,.72),rgba(10,15,28,.76));
+  box-shadow:0 18px 48px -38px rgba(0,0,0,.8);
+}
+.aee-realtime-section-heading{margin:0 0 15px;color:var(--text);font-size:.92rem;
+  font-weight:720;letter-spacing:-.015em;}
+.aee-realtime-section-copy{margin:-9px 0 18px;color:var(--text-muted);
+  font-size:.75rem;line-height:1.55;}
+.aee-realtime-setup .aee-realtime-connect button{
+  min-height:46px;border-radius:12px;font-weight:700;
+  box-shadow:0 10px 24px -16px rgba(59,130,246,.8);
+}
+.aee-realtime-setup .aee-realtime-disconnect button,
+.aee-realtime-setup .aee-realtime-refresh button{min-height:40px;border-radius:11px;}
+.aee-realtime-setup #aee-realtime-status textarea{
+  min-height:75px!important;border-radius:12px!important;font-size:.76rem!important;line-height:1.55!important;
+}
+.aee-realtime-image{min-width:0!important;}
+.aee-realtime-image .image-container{
+  min-height:300px;border:1px solid rgba(148,163,184,.17)!important;
+  border-radius:15px!important;background:rgba(2,6,23,.44)!important;
+}
+.aee-realtime-image label{font-size:.75rem!important;font-weight:680!important;}
+html[data-theme="light"] .aee-realtime-hero{
+  border-color:rgba(37,99,235,.17);
+  background:radial-gradient(700px 280px at 100% 0%,rgba(96,165,250,.22),transparent 68%),
+    linear-gradient(125deg,#172b4d,#243b63 58%,#344b72);
+}
+html[data-theme="light"] .aee-realtime-setup,html[data-theme="light"] .aee-realtime-feed{
+  border-color:rgba(121,98,83,.2);
+  background:linear-gradient(145deg,rgba(255,248,233,.96),rgba(248,231,200,.78));
+  box-shadow:0 16px 42px -34px rgba(121,98,83,.35);
+}
+html[data-theme="light"] .aee-realtime-image .image-container{
+  border-color:rgba(121,98,83,.2)!important;background:rgba(255,255,255,.66)!important;
+}
+@media(max-width:900px){
+  .aee-realtime-layout{flex-direction:column!important;}
+  .aee-realtime-layout>.column{width:100%!important;min-width:0!important;}
+  .aee-realtime-image .image-container{min-height:230px;}
+}
+@media(max-width:640px){
+  .aee-realtime-setup,.aee-realtime-feed{padding:14px;border-radius:16px;}
+  .aee-realtime-highlights{gap:7px;}
+  .aee-realtime-highlight{font-size:.65rem;}
+}
 .aee-hero-badge{
   display:inline-flex;align-items:center;gap:8px;padding:7px 16px;
   border-radius:100px;
@@ -10481,17 +10556,41 @@ def build_ui():
         progress_html = gr.HTML(value="", elem_id="aee-analysis-progress")
 
         with gr.Tabs(elem_classes="aee-tabs"):
-            with gr.Tab("Real-time Detection"):
+            with gr.Tab("Real-time Detection", elem_classes="aee-realtime-page"):
                 gr.HTML(
-                    '<section class="aee-card">'
-                    '<div class="aee-card-title">Live camera detection</div>'
-                    '<div class="aee-card-sub">Connect one local detector checkpoint. '
-                    'This page owns a separate model instance and inference lock; it does '
-                    'not change or share the uploaded-video ensemble. Camera frames are '
-                    'processed locally and are not saved.</div></section>'
+                    '<section class="aee-realtime-hero">'
+                    '<div class="aee-realtime-eyebrow">Live camera workspace</div>'
+                    '<h2>Real-time Detection</h2>'
+                    '<p>Inspect a live camera stream with one selected detector. '
+                    'This page uses an independent inference pipeline, leaving your '
+                    'video-analysis models and settings untouched.</p>'
+                    '<div class="aee-realtime-highlights">'
+                    '<span class="aee-realtime-highlight">'
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+                    'stroke-width="1.8" aria-hidden="true"><rect x="3" y="6" width="18" '
+                    'height="13" rx="2"/><path d="m8 6 1.5-2h5L16 6"/><circle cx="12" '
+                    'cy="12.5" r="3"/></svg>Local camera processing</span>'
+                    '<span class="aee-realtime-highlight">'
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+                    'stroke-width="1.8" aria-hidden="true"><path d="M12 3 4 6v5c0 5 3.4 '
+                    '8.5 8 10 4.6-1.5 8-5 8-10V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg>'
+                    'Independent model pipeline</span>'
+                    '<span class="aee-realtime-highlight">'
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+                    'stroke-width="1.8" aria-hidden="true"><path d="M4 7h16M7 4v6m10-6v6'
+                    'M5 11h14v9H5z"/><path d="m9 15 6 3m0-3-6 3"/></svg>'
+                    'Frames are not saved</span>'
+                    '</div></section>',
                 )
-                with gr.Row():
-                    with gr.Column(scale=1, min_width=280):
+                with gr.Row(elem_classes="aee-realtime-layout"):
+                    with gr.Column(
+                        scale=1, min_width=280, elem_classes="aee-realtime-setup"
+                    ):
+                        gr.HTML(
+                            '<h3 class="aee-realtime-section-heading">Pipeline setup</h3>'
+                            '<p class="aee-realtime-section-copy">Choose one configured '
+                            'model, then connect it to the live camera stream.</p>'
+                        )
                         realtime_model = gr.Dropdown(
                             label="Detector model",
                             choices=realtime_model_choices,
@@ -10503,34 +10602,47 @@ def build_ui():
                         )
                         with gr.Row():
                             realtime_connect = gr.Button(
-                                "Connect model", variant="primary", size="lg")
+                                "Connect model", variant="primary", size="lg",
+                                elem_classes="aee-realtime-connect")
                             realtime_disconnect = gr.Button(
-                                "Disconnect model", size="lg")
-                        realtime_refresh = gr.Button("Refresh models", size="sm")
+                                "Disconnect", size="lg",
+                                elem_classes="aee-realtime-disconnect")
+                        realtime_refresh = gr.Button(
+                            "Refresh available models", size="sm",
+                            elem_classes="aee-realtime-refresh")
                         realtime_status = gr.Textbox(
                             label="Pipeline status",
                             value=realtime_model_status,
                             interactive=False,
                             lines=2,
+                            elem_id="aee-realtime-status",
                         )
                         gr.HTML(
-                            '<div class="aee-card-sub">One model at a time · '
-                            '512 px input · 0.30 confidence. Frame rate depends on '
-                            'model speed and available hardware. Stop the webcam stream '
-                            'with its camera control when finished.</div>'
+                            '<p class="aee-realtime-section-copy">One model at a time · '
+                            '512 px input · 0.30 confidence. Speed depends on model and '
+                            'hardware. Use the camera control to stop the stream.</p>'
                         )
-                    with gr.Column(scale=2, min_width=320):
+                    with gr.Column(
+                        scale=2, min_width=320, elem_classes="aee-realtime-feed"
+                    ):
+                        gr.HTML(
+                            '<h3 class="aee-realtime-section-heading">Live camera feed</h3>'
+                            '<p class="aee-realtime-section-copy">Start the webcam input '
+                            'to view the source and annotated detections side by side.</p>'
+                        )
                         with gr.Row():
                             realtime_camera = gr.Image(
-                                label="Camera input",
+                                label="Camera preview",
                                 sources=["webcam"],
                                 type="numpy",
                                 streaming=True,
+                                elem_classes="aee-realtime-image",
                             )
                             realtime_output = gr.Image(
-                                label="Annotated live output",
+                                label="Detection output",
                                 type="numpy",
                                 interactive=False,
+                                elem_classes="aee-realtime-image",
                             )
 
             with gr.Tab("Overview"):

@@ -1,5 +1,10 @@
 # Publishing app updates
 
+Version 1.2.115 refreshes the dedicated Real-time Detection page with a
+responsive live-camera workspace, clearer pipeline controls, and side-by-side
+source and annotated previews. Its isolated local inference pipeline remains
+separate from uploaded-video analysis.
+
 Version 1.2.114 adds a dedicated Real-time Detection page. It loads one
 manifest-configured model into a separate inference pipeline, with independent
 model state and locking; uploaded-video analysis continues to use its existing

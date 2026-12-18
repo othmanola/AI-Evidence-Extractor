@@ -91,13 +91,22 @@ class AccountUiTests(unittest.TestCase):
     def test_realtime_detection_page_has_own_camera_stream_and_navigation(self):
         source = Path(app.__file__).read_text(encoding="utf-8")
         navigation = app._side_navigation_html()
-        self.assertIn('with gr.Tab("Real-time Detection")', source)
+        self.assertIn(
+            'with gr.Tab("Real-time Detection", elem_classes="aee-realtime-page")',
+            source,
+        )
         self.assertIn('sources=["webcam"]', source)
         self.assertIn("realtime_camera.stream(", source)
         self.assertIn("stream_every=0.1", source)
         self.assertIn("concurrency_limit=1", source)
         self.assertIn("data-aee-nav-tab=\"Real-time Detection\"", navigation)
-        self.assertIn("uploaded-video ensemble", source)
+        self.assertIn("video-analysis models", source)
+        self.assertIn("Local camera processing", source)
+        self.assertIn("Frames are not saved", source)
+        self.assertIn('elem_classes="aee-realtime-setup"', source)
+        self.assertIn('elem_classes="aee-realtime-feed"', source)
+        self.assertIn(".aee-realtime-hero", app.CSS)
+        self.assertIn("@media(max-width:900px)", app.CSS)
 
     def test_feedback_controls_have_modern_theme_and_focus_styles(self):
         for css in (
