@@ -1,5 +1,9 @@
 # Publishing app updates
 
+Version 1.2.123 refreshes the developer contact cards with clearer role badges,
+distinct profiles, improved spacing, and responsive centered layouts. It also
+improves the light-theme contrast and adds accessible keyboard focus styling.
+
 Version 1.2.122 adds responsive developer contact cards with each team member's
 role, phone number, and direct WhatsApp chat link. It retains the GitHub issue
 tracker link and supports the app's light, dark, and Arabic layouts.

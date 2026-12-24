@@ -1094,7 +1094,10 @@ class AccountUiTests(unittest.TestCase):
         )
 
         self.assertEqual(contact_markup.count('class="aee-contact-member"'), 5)
+        self.assertEqual(contact_markup.count('class="aee-contact-phone-row"'), 5)
         self.assertEqual(contact_markup.count("Send WhatsApp message"), 5)
+        self.assertIn('class="aee-contact-eyebrow">Contact the project team</span>',
+                      contact_markup)
         for name, role, phone, whatsapp_number in contacts:
             with self.subTest(name=name):
                 self.assertIn(f"<h2>{name}</h2>", contact_markup)
