@@ -1,5 +1,9 @@
 # Publishing app updates
 
+Version 1.2.130 fixes a startup failure on the supported Gradio runtime by
+removing an unsupported Dropdown argument. Real-time detector selection and
+the updated monitoring interface remain available.
+
 Version 1.2.129 polishes the Real-time Detection workspace with consistent
 button and field styling, clearer placeholders, and keyboard-focus feedback
 across light and dark themes. Detection and notification behavior is unchanged.

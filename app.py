@@ -11924,7 +11924,6 @@ def build_ui():
                     realtime_model = gr.Dropdown(
                         label="Detector model",
                         choices=realtime_model_choices,
-                        placeholder="Select an available detector",
                         value=(
                             realtime_model_choices[0][1]
                             if realtime_model_choices else None

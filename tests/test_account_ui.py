@@ -1,4 +1,6 @@
+import ast
 import base64
+import inspect
 import io
 import json
 from pathlib import Path
@@ -460,7 +462,6 @@ class AccountUiTests(unittest.TestCase):
         self.assertIn('elem_classes="aee-realtime-feed"', source)
         self.assertIn('elem_classes="aee-realtime-call-row"', source)
         self.assertIn('elem_classes="aee-realtime-call-controls"', source)
-        self.assertIn('placeholder="Select an available detector"', source)
         self.assertIn('class="aee-realtime-hero-mark"', source)
         self.assertIn(".aee-realtime-hero", app.CSS)
         self.assertIn(".aee-realtime-page button:focus-visible", app.CSS)
@@ -477,6 +478,32 @@ class AccountUiTests(unittest.TestCase):
         self.assertIn("realtime_call_save.click(", source)
         self.assertIn("realtime_clear_log.click(", source)
         self.assertIn("realtime_dismiss_alert.click(", source)
+
+    def test_realtime_model_dropdown_uses_supported_gradio_arguments(self):
+        source = Path(app.__file__).read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        model_dropdown = next(
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name) and target.id == "realtime_model"
+                for target in node.targets
+            )
+            and isinstance(node.value, ast.Call)
+            and isinstance(node.value.func, ast.Attribute)
+            and node.value.func.attr == "Dropdown"
+        )
+        supported_arguments = inspect.signature(
+            app.gr.Dropdown.__init__
+        ).parameters
+        unsupported_arguments = [
+            keyword.arg
+            for keyword in model_dropdown.keywords
+            if keyword.arg is not None and keyword.arg not in supported_arguments
+        ]
+
+        self.assertEqual(unsupported_arguments, [])
 
     def test_realtime_alerts_use_the_notification_tone_once_per_alert(self):
         events = type(app._REALTIME_EVENTS)(maxlen=2)
