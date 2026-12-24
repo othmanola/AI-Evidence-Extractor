@@ -85,6 +85,12 @@ jobs:
             $utf8NoBom
           )
           @"
+          Version 1.2.126 limits automatic Twilio calls to weapon detections;
+          other detections and pipeline errors do not trigger calls. Twilio
+          rejection alerts include the provider error code and targeted
+          guidance for invalid recipient or caller numbers and trial-account
+          recipient verification, without exposing the raw provider response.
+
           Version 1.2.125 refreshes Real-time Detection with a modern, responsive
           monitoring workspace. Model and camera controls, side-by-side live
           previews, alerts, and the event log have clearer visual hierarchy,

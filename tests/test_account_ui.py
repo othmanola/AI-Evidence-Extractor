@@ -1,4 +1,5 @@
 import base64
+import io
 import json
 from pathlib import Path
 import sys
@@ -98,21 +99,28 @@ class AccountUiTests(unittest.TestCase):
 
         self.assertEqual(len(events), 2)
 
-    def test_realtime_auto_call_is_queued_only_for_detection_candidates(self):
+    def test_realtime_auto_call_is_queued_only_for_weapon_detections(self):
         events = type(app._REALTIME_EVENTS)(maxlen=50)
         with (
             patch.object(app, "_REALTIME_EVENTS", events),
             patch.object(app, "_REALTIME_ACTIVE_ALERT", None),
             patch.object(app, "_REALTIME_LAST_DETECTIONS", ()),
             patch.object(app, "_REALTIME_LAST_DETECTION_AT", 0.0),
-            patch.object(app.time, "monotonic", return_value=10.0),
+            patch.object(
+                app.time, "monotonic", side_effect=[10.0, 16.0, 22.0]
+            ),
             patch.object(app, "_queue_realtime_twilio_call") as queue_call,
         ):
             app._record_realtime_event(
                 "error", "Camera disconnected", alert=True
             )
             queue_call.assert_not_called()
-            app._record_realtime_detections((("Firearm", 1),))
+            app._record_realtime_detections((("Person", 1),))
+            app._record_realtime_detections((("Fire/Smoke", 1),))
+            queue_call.assert_not_called()
+            app._record_realtime_detections(
+                (("Person", 1), ("Firearm", 1))
+            )
 
         queue_call.assert_called_once_with()
 
@@ -183,6 +191,61 @@ class AccountUiTests(unittest.TestCase):
         self.assertIn("false alarm", request_body["Twiml"][0])
         self.assertNotIn("Firearm", request_body["Twiml"][0])
         self.assertTrue(request.get_header("Authorization").startswith("Basic "))
+
+    def test_realtime_twilio_rejections_include_safe_actionable_details(self):
+        test_cases = (
+            (
+                21211,
+                "Check the approved recipient number and country code",
+            ),
+            (
+                21212,
+                "use a voice-enabled Twilio number",
+            ),
+            (
+                21219,
+                "recipient numbers verified in Twilio",
+            ),
+            (
+                99999,
+                "Check Twilio Console > Monitor > Logs > Calls",
+            ),
+        )
+        for code, expected_hint in test_cases:
+            with self.subTest(twilio_error_code=code):
+                body = json.dumps({
+                    "code": code,
+                    "message": "Rejected destination +15551234567",
+                }).encode("utf-8")
+                error = app.urllib.error.HTTPError(
+                    "https://api.twilio.com/Calls.json",
+                    400,
+                    "Bad Request",
+                    {},
+                    io.BytesIO(body),
+                )
+                events = type(app._REALTIME_EVENTS)(maxlen=10)
+                with (
+                    patch.object(
+                        app.urllib.request, "urlopen", side_effect=error
+                    ),
+                    patch.object(app, "_REALTIME_EVENTS", events),
+                    patch.object(app, "_REALTIME_ACTIVE_ALERT", None),
+                    patch.object(app, "_REALTIME_CALL_PENDING", True),
+                ):
+                    app._place_realtime_twilio_call(
+                        "+962790000000",
+                        {
+                            "account_sid": "AC" + "b" * 32,
+                            "auth_token": "test-auth-token",
+                            "from_number": "+15005550006",
+                        },
+                    )
+
+                message = events[-1]["message"]
+                self.assertIn(f"Twilio error {code}", message)
+                self.assertIn(expected_hint, message)
+                self.assertNotIn("+15551234567", message)
 
     def test_realtime_frame_errors_are_deduplicated_and_recovery_updates_alert(self):
         frame = app.np.zeros((8, 8, 3), dtype=app.np.uint8)
@@ -260,6 +323,7 @@ class AccountUiTests(unittest.TestCase):
         self.assertIn("uploaded-video analysis", source)
         self.assertIn("Local processing", source)
         self.assertIn("Camera frames are not saved", source)
+        self.assertIn("Only weapon detections", source)
         self.assertIn('elem_classes="aee-realtime-setup"', source)
         self.assertIn('elem_classes="aee-realtime-feed"', source)
         self.assertIn('elem_classes="aee-realtime-call-row"', source)

@@ -771,6 +771,7 @@ CMAP = {"gun":"Firearm","pistol":"Firearm","handgun":"Firearm","firearm":"Firear
         "fire_smoke":"Fire/Smoke",
         "face":"Face","person":"Person","human":"Person","people":"Person"}
 WEAPONS = {"Firearm","Knife","Blunt","Explosive","Fire/Smoke","Weapon"}
+REALTIME_CALL_WEAPON_LABELS = WEAPONS - {"Fire/Smoke"}
 CONTEXT = {"Person", "Face"}
 
 WEAPON_ICONS = {"Firearm":"","Knife":"","Blunt":"","Explosive":"",
@@ -1471,11 +1472,54 @@ def _place_realtime_twilio_call(phone_number, credentials):
             f"{phone_number[-4:]}.",
         )
     except urllib.error.HTTPError as exc:
-        log.warning("Twilio rejected the alert call (HTTP %s)", exc.code)
+        twilio_error_code = None
+        try:
+            error_response = json.loads(exc.read(16 * 1024).decode("utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as response_error:
+            log.warning(
+                "Could not parse Twilio rejection details (HTTP %s): %s",
+                exc.code,
+                type(response_error).__name__,
+            )
+        else:
+            if isinstance(error_response, dict):
+                candidate_code = error_response.get("code")
+                if (
+                    isinstance(candidate_code, int)
+                    and not isinstance(candidate_code, bool)
+                ):
+                    twilio_error_code = candidate_code
+        error_hints = {
+            21211: (
+                "Check the approved recipient number and country code; "
+                "Twilio requires a valid international number."
+            ),
+            21212: (
+                "Check AEE_TWILIO_FROM_NUMBER; use a voice-enabled Twilio "
+                "number associated with this account."
+            ),
+            21219: (
+                "This Twilio trial account can call only recipient numbers "
+                "verified in Twilio."
+            ),
+        }
+        hint = error_hints.get(
+            twilio_error_code,
+            "Check Twilio Console > Monitor > Logs > Calls for the rejection details.",
+        )
+        code_detail = (
+            f", Twilio error {twilio_error_code}"
+            if twilio_error_code is not None else ""
+        )
+        log.warning(
+            "Twilio rejected the alert call (HTTP %s%s)",
+            exc.code,
+            code_detail,
+        )
         _record_realtime_event(
             "error",
-            f"Twilio rejected the alert call (HTTP {exc.code}). Check the "
-            "account, caller ID, and recipient verification.",
+            f"Twilio rejected the alert call (HTTP {exc.code}{code_detail}). "
+            f"{hint}",
             alert=True,
         )
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
@@ -1585,11 +1629,14 @@ def _record_realtime_detections(detected_labels):
         _REALTIME_LAST_DETECTIONS = signature
         _REALTIME_LAST_DETECTION_AT = now
     summary = ", ".join(f"{label} × {count}" for label, count in labels)
+    weapon_detected = any(
+        label in REALTIME_CALL_WEAPON_LABELS for label, _ in labels
+    )
     _record_realtime_event(
         "warning",
         f"Detection candidate: {summary}. Verify against the original camera view.",
         alert=True,
-        auto_call=True,
+        auto_call=weapon_detected,
     )
 
 
@@ -8180,7 +8227,7 @@ _JS_HEAD = r"""
     'Live camera feed':'بث الكاميرا المباشر',
     'View the source and annotated detections side by side.':'اعرض المصدر ونتائج الكشف الموضّحة جنباً إلى جنب.',
     'Automatic alert calls':'المكالمات التلقائية للتنبيهات',
-    'Only detection candidates trigger calls, not pipeline errors. False alarms are possible and calls may incur charges. Use a consenting trusted contact, never emergency services.':'تؤدي مرشحات الاكتشاف فقط إلى إجراء المكالمات، وليس أخطاء خط المعالجة. قد تحدث إنذارات كاذبة وقد تترتب رسوم على المكالمات. استخدم جهة اتصال موثوقة موافقة، ولا تستخدم خدمات الطوارئ.',
+    'Only weapon detections trigger calls, not other detections or pipeline errors. False alarms are possible and calls may incur charges. Use a consenting trusted contact, never emergency services.':'تؤدي اكتشافات الأسلحة فقط إلى إجراء المكالمات، وليس الاكتشافات الأخرى أو أخطاء خط المعالجة. قد تحدث إنذارات كاذبة وقد تترتب رسوم على المكالمات. استخدم جهة اتصال موثوقة موافقة، ولا تستخدم خدمات الطوارئ.',
     'Twilio credentials and a voice-enabled caller ID are required. Trial accounts may call only verified numbers.':'يلزم توفير بيانات اعتماد Twilio ورقم متصل صوتي مفعّل. قد تسمح الحسابات التجريبية بالاتصال بالأرقام التي تم التحقق منها فقط.',
     'Trusted contact phone number':'رقم هاتف جهة الاتصال الموثوقة',
     'I approve automatic calls to this trusted contact':'أوافق على إجراء مكالمات تلقائية لجهة الاتصال الموثوقة هذه',
@@ -11815,10 +11862,10 @@ def build_ui():
                         '2.11L8 9.75a16 16 0 0 0 6 6l1.29-1.29a2 2 0 0 1 2.11-.45'
                         'c.85.3 1.73.51 2.63.63A2 2 0 0 1 22 16.92Z"/></svg></span>'
                         '<div><h2 class="aee-realtime-call-heading">Automatic alert calls</h2>'
-                        '<p class="aee-realtime-call-copy">Only detection candidates '
-                        'trigger calls, not pipeline errors. False alarms are possible '
-                        'and calls may incur charges. Use a consenting trusted contact, '
-                        'never emergency services.</p>'
+                        '<p class="aee-realtime-call-copy">Only weapon detections '
+                        'trigger calls, not other detections or pipeline errors. '
+                        'False alarms are possible and calls may incur charges. Use '
+                        'a consenting trusted contact, never emergency services.</p>'
                         '<p class="aee-realtime-call-copy">Twilio credentials and a '
                         'voice-enabled caller ID are required. Trial accounts may call '
                         'only verified numbers.</p></div></div>'
