@@ -1,5 +1,11 @@
 # Publishing app updates
 
+Version 1.2.125 refreshes Real-time Detection with a modern, responsive
+monitoring workspace. Model and camera controls, side-by-side live previews,
+alerts, and the event log have clearer visual hierarchy, while optional
+automatic-call settings have their own section. Detection and notification
+behavior is unchanged; the page supports light, dark, and Arabic layouts.
+
 Version 1.2.124 adds opt-in Twilio voice calls for real-time detection
 candidates. Users can save and approve a trusted contact number; calls run
 asynchronously, are limited to one every five minutes, and do not send camera

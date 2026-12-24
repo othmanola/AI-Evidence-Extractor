@@ -2973,8 +2973,8 @@ html[data-theme="light"] .aee-workflow{background:linear-gradient(120deg,#fff,#f
 
 .aee-upload-shell{min-width:0!important;}
 .aee-tabs [role="tabpanel"]{padding:6px 2px 2px;}
-.aee-realtime-page{width:100%!important;max-width:1560px!important;margin:0 auto!important;
-  gap:18px!important;animation:aee-realtime-page-in .2s ease-out both;}
+.aee-realtime-page{width:100%!important;max-width:1640px!important;margin:0 auto!important;
+  gap:20px!important;animation:aee-realtime-page-in .2s ease-out both;}
 #aee-realtime-page{display:none!important;}
 body.aee-realtime-page-active #aee-realtime-page{display:flex!important;}
 body.aee-realtime-page-active .gradio-container .contain #aee-realtime-page{
@@ -2989,96 +2989,119 @@ body.aee-realtime-page-active #aee-app-footer{display:none!important;}
 @keyframes aee-realtime-page-in{from{opacity:0;transform:translateY(5px);}
   to{opacity:1;transform:translateY(0);}}
 .aee-realtime-hero{
-  position:relative;overflow:hidden;padding:clamp(24px,4vw,38px);
-  border:1px solid rgba(96,165,250,.2);border-radius:24px;
+  position:relative;isolation:isolate;overflow:hidden;padding:clamp(24px,4vw,42px);
+  border:1px solid rgba(96,165,250,.2);border-radius:26px;
   background:
-    radial-gradient(700px 280px at 100% 0%,rgba(59,130,246,.2),transparent 68%),
-    linear-gradient(125deg,rgba(15,23,42,.96),rgba(17,24,39,.84) 58%,rgba(30,41,59,.76));
-  box-shadow:0 24px 70px -48px rgba(37,99,235,.65),inset 0 1px rgba(255,255,255,.07);
+    radial-gradient(640px 300px at 100% 0%,rgba(59,130,246,.22),transparent 70%),
+    linear-gradient(125deg,rgba(15,23,42,.98),rgba(17,24,39,.91) 58%,rgba(30,41,59,.84));
+  box-shadow:0 24px 70px -48px rgba(37,99,235,.65),inset 0 1px rgba(255,255,255,.08);
 }
 .aee-realtime-hero:after{
-  content:'';position:absolute;right:-58px;bottom:-130px;width:300px;height:300px;
-  border:1px solid rgba(96,165,250,.12);border-radius:50%;
-  box-shadow:0 0 0 32px rgba(96,165,250,.025),0 0 0 64px rgba(96,165,250,.02);
+  content:'';position:absolute;z-index:-1;right:-68px;bottom:-156px;width:340px;height:340px;
+  border:1px solid rgba(96,165,250,.13);border-radius:50%;
+  box-shadow:0 0 0 34px rgba(96,165,250,.027),0 0 0 68px rgba(96,165,250,.02);
   pointer-events:none;
 }
-.aee-realtime-eyebrow{display:flex;align-items:center;gap:9px;margin-bottom:12px;
+.aee-realtime-hero-top{display:flex;align-items:center;justify-content:space-between;
+  gap:14px;flex-wrap:wrap;}
+.aee-realtime-eyebrow{display:flex;align-items:center;gap:9px;
   color:#93c5fd;font-size:.68rem;font-weight:750;letter-spacing:.14em;text-transform:uppercase;}
 .aee-realtime-eyebrow:before{content:'';width:8px;height:8px;border-radius:50%;
   background:#34d399;box-shadow:0 0 14px rgba(52,211,153,.7);}
+.aee-realtime-hero-main{display:flex;align-items:center;gap:20px;margin-top:24px;}
+.aee-realtime-hero-main>div{min-width:0;}
+.aee-realtime-hero-mark{display:grid;place-items:center;flex:none;width:60px;height:60px;
+  border:1px solid rgba(147,197,253,.25);border-radius:18px;
+  color:#bfdbfe;background:linear-gradient(145deg,rgba(59,130,246,.22),rgba(30,64,175,.1));
+  box-shadow:inset 0 1px rgba(255,255,255,.09);}
+.aee-realtime-hero-mark svg{width:28px;height:28px;}
 .aee-realtime-hero h1,.aee-realtime-hero h2{margin:0;color:#f8fafc;font-size:clamp(1.7rem,3.8vw,2.55rem);
   font-weight:760;letter-spacing:-.055em;line-height:1.12;}
-.aee-realtime-hero p{max-width:720px;margin:12px 0 0;color:#cbd5e1;
+.aee-realtime-hero p{max-width:760px;margin:10px 0 0;color:#cbd5e1;
   font-size:.91rem;line-height:1.7;}
-.aee-realtime-highlights{display:flex;flex-wrap:wrap;gap:9px;margin-top:22px;}
+.aee-realtime-highlights{display:flex;flex-wrap:wrap;gap:9px;margin-top:24px;}
 .aee-realtime-highlight{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;
-  border:1px solid rgba(148,163,184,.17);border-radius:999px;
-  background:rgba(15,23,42,.38);color:#e2e8f0;font-size:.7rem;font-weight:620;}
+  border:1px solid rgba(148,163,184,.18);border-radius:999px;
+  background:rgba(15,23,42,.46);color:#e2e8f0;font-size:.7rem;font-weight:620;}
 .aee-realtime-highlight svg{width:14px;height:14px;color:#93c5fd;flex:none;}
 .aee-realtime-setup,.aee-realtime-feed{
-  min-width:0;padding:20px;border:1px solid var(--border-strong);border-radius:20px;
-  background:linear-gradient(145deg,rgba(15,23,42,.72),rgba(10,15,28,.76));
-  box-shadow:0 18px 48px -38px rgba(0,0,0,.8);
+  min-width:0;padding:clamp(17px,2vw,24px);border:1px solid var(--border-strong);border-radius:22px;
+  background:linear-gradient(145deg,rgba(15,23,42,.78),rgba(10,15,28,.82));
+  box-shadow:0 20px 54px -40px rgba(0,0,0,.8),inset 0 1px rgba(255,255,255,.025);
 }
-.aee-realtime-section-heading{margin:0 0 15px;color:var(--text);font-size:.92rem;
+.aee-realtime-section-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:19px;}
+.aee-realtime-section-icon{display:grid;place-items:center;flex:none;width:36px;height:36px;
+  border:1px solid rgba(96,165,250,.19);border-radius:11px;color:#93c5fd;
+  background:rgba(59,130,246,.1);}
+.aee-realtime-section-icon svg{width:17px;height:17px;}
+.aee-realtime-section-heading{margin:0;color:var(--text);font-size:.98rem;
   font-weight:720;letter-spacing:-.015em;}
-.aee-realtime-section-copy{margin:-9px 0 18px;color:var(--text-muted);
+.aee-realtime-section-copy{margin:5px 0 0;color:var(--text-muted);
   font-size:.75rem;line-height:1.55;}
 .aee-realtime-setup .aee-realtime-connect button{
   min-height:46px;border-radius:12px;font-weight:700;
-  box-shadow:0 10px 24px -16px rgba(59,130,246,.8);
+  box-shadow:0 10px 24px -16px rgba(59,130,246,.8);transition:transform .16s ease,filter .16s ease;
 }
+.aee-realtime-setup .aee-realtime-connect button:hover{transform:translateY(-1px);filter:brightness(1.06);}
 .aee-realtime-setup .aee-realtime-disconnect button,
 .aee-realtime-setup .aee-realtime-refresh button{min-height:40px;border-radius:11px;}
 .aee-realtime-setup #aee-realtime-status textarea{
   min-height:75px!important;border-radius:12px!important;font-size:.76rem!important;line-height:1.55!important;
 }
-.aee-realtime-call-settings{margin-top:18px;padding:15px;border:1px solid rgba(96,165,250,.2);
-  border-radius:15px;background:linear-gradient(145deg,rgba(30,41,59,.38),rgba(15,23,42,.22));}
-.aee-realtime-call-heading{margin:0;color:var(--text);font-size:.82rem;font-weight:740;}
-.aee-realtime-call-copy{margin:6px 0 13px;color:var(--text-muted);font-size:.68rem;line-height:1.55;}
+.aee-realtime-call-settings{min-width:0;padding:22px;border:1px solid var(--border-strong);
+  border-radius:22px;background:linear-gradient(145deg,rgba(15,23,42,.78),rgba(10,15,28,.82));
+  box-shadow:0 20px 54px -40px rgba(0,0,0,.8),inset 0 1px rgba(255,255,255,.025);}
+.aee-realtime-call-header{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px;}
+.aee-realtime-call-mark{display:grid;place-items:center;flex:none;width:38px;height:38px;
+  border:1px solid rgba(52,211,153,.2);border-radius:12px;color:#6ee7b7;
+  background:rgba(16,185,129,.09);}
+.aee-realtime-call-mark svg{width:18px;height:18px;}
+.aee-realtime-call-heading{margin:0;color:var(--text);font-size:.95rem;font-weight:740;}
+.aee-realtime-call-copy{margin:5px 0 0;color:var(--text-muted);font-size:.7rem;line-height:1.55;}
+.aee-realtime-call-controls{align-items:flex-end!important;gap:14px!important;}
+.aee-realtime-call-controls>.column{min-width:0;}
 .aee-realtime-call-settings #aee-realtime-call-number input{
   min-height:40px!important;border-radius:10px!important;font-size:.76rem!important;
   direction:ltr;text-align:left;}
-.aee-realtime-call-settings .wrap[data-testid="checkbox"]{margin:7px 0;}
+.aee-realtime-call-settings .wrap[data-testid="checkbox"]{margin:0 0 8px;}
 .aee-realtime-call-settings .wrap[data-testid="checkbox"] label{
   align-items:flex-start!important;gap:8px!important;color:var(--text-muted)!important;
-  font-size:.68rem!important;line-height:1.45!important;}
+  font-size:.72rem!important;line-height:1.45!important;}
 .aee-realtime-call-settings .aee-realtime-call-save button{
-  width:100%;min-height:39px;border-radius:10px;font-size:.72rem;font-weight:700;}
-.aee-realtime-call-status{margin-top:10px;padding:9px 10px;border:1px solid rgba(148,163,184,.15);
-  border-radius:10px;color:var(--text-muted);background:rgba(148,163,184,.05);
-  font-size:.65rem;line-height:1.5;overflow-wrap:anywhere;}
+  width:100%;min-height:42px;border-radius:11px;font-size:.72rem;font-weight:700;}
+.aee-realtime-call-status{margin-top:12px;padding:11px 13px;border:1px solid rgba(148,163,184,.15);
+  border-radius:11px;color:var(--text-muted);background:rgba(148,163,184,.05);
+  font-size:.68rem;line-height:1.55;overflow-wrap:anywhere;}
 .aee-realtime-call-status-warning{border-color:rgba(245,158,11,.25);
   color:#fcd34d;background:rgba(245,158,11,.07);}
 .aee-realtime-call-status-error{border-color:rgba(248,113,113,.28);
   color:#fca5a5;background:rgba(239,68,68,.07);}
 .aee-realtime-image{min-width:0!important;}
 .aee-realtime-image .image-container{
-  min-height:300px;border:1px solid rgba(148,163,184,.17)!important;
-  border-radius:15px!important;background:rgba(2,6,23,.44)!important;
+  min-height:320px;border:1px solid rgba(148,163,184,.17)!important;
+  border-radius:16px!important;background:rgba(2,6,23,.44)!important;
 }
 .aee-realtime-image label{font-size:.75rem!important;font-weight:680!important;}
-.aee-realtime-monitoring{align-items:stretch!important;gap:16px!important;}
+.aee-realtime-monitoring{align-items:stretch!important;gap:18px!important;}
 .aee-realtime-alert-card,.aee-realtime-log-card{
-  min-width:0!important;padding:18px!important;border:1px solid var(--border-strong)!important;
-  border-radius:18px!important;background:linear-gradient(145deg,rgba(15,23,42,.72),
-    rgba(10,15,28,.76))!important;box-shadow:0 18px 48px -38px rgba(0,0,0,.8);
+  min-width:0!important;padding:21px!important;border:1px solid var(--border-strong)!important;
+  border-radius:22px!important;background:linear-gradient(145deg,rgba(15,23,42,.78),
+    rgba(10,15,28,.82))!important;box-shadow:0 20px 54px -40px rgba(0,0,0,.8);
 }
 .aee-realtime-card-heading{align-items:center!important;justify-content:space-between!important;
-  gap:10px!important;margin-bottom:12px!important;}
-.aee-realtime-card-kicker{display:block;color:#93c5fd;font-size:.59rem;font-weight:760;
+  gap:10px!important;margin-bottom:15px!important;}
+.aee-realtime-card-kicker{display:block;color:#93c5fd;font-size:.61rem;font-weight:760;
   letter-spacing:.14em;}
-.aee-realtime-card-heading h2{margin:4px 0 0;color:var(--text);font-size:.98rem;
+.aee-realtime-card-heading h2{margin:4px 0 0;color:var(--text);font-size:1.02rem;
   font-weight:740;letter-spacing:-.02em;}
 .aee-realtime-alert{
-  min-height:124px;box-sizing:border-box;padding:15px;border:1px solid rgba(148,163,184,.16);
-  border-radius:13px;background:rgba(148,163,184,.055);
+  min-height:138px;box-sizing:border-box;padding:17px;border:1px solid rgba(148,163,184,.16);
+  border-radius:15px;background:rgba(148,163,184,.055);
 }
 .aee-realtime-alert-kicker{display:block;margin-bottom:9px;color:#94a3b8;
-  font-size:.58rem;font-weight:750;letter-spacing:.11em;}
-.aee-realtime-alert strong{display:block;color:var(--text);font-size:.85rem;font-weight:720;}
-.aee-realtime-alert p{margin:6px 0 0;color:var(--text-muted);font-size:.72rem;line-height:1.55;}
+  font-size:.61rem;font-weight:750;letter-spacing:.11em;}
+.aee-realtime-alert strong{display:block;color:var(--text);font-size:.9rem;font-weight:720;}
+.aee-realtime-alert p{margin:7px 0 0;color:var(--text-muted);font-size:.74rem;line-height:1.6;}
 .aee-realtime-alert-warning{border-color:rgba(245,158,11,.3);background:rgba(245,158,11,.075);}
 .aee-realtime-alert-warning .aee-realtime-alert-kicker{color:#fbbf24;}
 .aee-realtime-alert-error{border-color:rgba(248,113,113,.32);background:rgba(239,68,68,.08);}
@@ -3088,13 +3111,13 @@ body.aee-realtime-page-active #aee-app-footer{display:none!important;}
 .aee-realtime-alert-idle{border-color:rgba(52,211,153,.2);background:rgba(16,185,129,.045);}
 .aee-realtime-alert-idle .aee-realtime-alert-kicker{color:#6ee7b7;}
 .aee-realtime-dismiss-alert button,.aee-realtime-clear-log button{
-  min-height:34px!important;padding:0 11px!important;border-radius:10px!important;
-  font-size:.67rem!important;
+  min-height:36px!important;padding:0 12px!important;border-radius:10px!important;
+  font-size:.69rem!important;
 }
-.aee-realtime-log-list{display:grid;gap:0;max-height:292px;margin:0;padding:0 3px 0 0;
+.aee-realtime-log-list{display:grid;gap:0;max-height:320px;margin:0;padding:0 3px 0 0;
   overflow:auto;list-style:none;overscroll-behavior:contain;}
 .aee-realtime-log-entry{display:grid;grid-template-columns:58px 8px minmax(0,1fr);
-  align-items:start;gap:10px;padding:11px 5px;border-bottom:1px solid rgba(148,163,184,.1);}
+  align-items:start;gap:10px;padding:12px 5px;border-bottom:1px solid rgba(148,163,184,.1);}
 .aee-realtime-log-entry:last-child{border-bottom:0;}
 .aee-realtime-log-entry time{padding-top:2px;color:var(--text-subtle);
   font:500 .62rem 'JetBrains Mono',Consolas,monospace;}
@@ -3127,11 +3150,14 @@ html[data-theme="light"] .aee-realtime-setup,html[data-theme="light"] .aee-realt
 }
 html[data-theme="light"] .aee-realtime-call-settings{
   border-color:rgba(121,98,83,.2);
-  background:linear-gradient(145deg,rgba(255,255,255,.6),rgba(248,231,200,.45));}
+  background:linear-gradient(145deg,rgba(255,248,233,.96),rgba(248,231,200,.78));
+  box-shadow:0 16px 42px -34px rgba(121,98,83,.35);}
 html[data-theme="light"] .aee-realtime-call-heading{color:#554237;}
 html[data-theme="light"] .aee-realtime-call-copy,
 html[data-theme="light"] .aee-realtime-call-settings .wrap[data-testid="checkbox"] label{
   color:#796253!important;}
+html[data-theme="light"] .aee-realtime-call-mark{color:#047857;
+  border-color:rgba(5,150,105,.18);background:rgba(16,185,129,.08);}
 html[data-theme="light"] .aee-realtime-call-status-warning{
   color:#7c4a03;border-color:rgba(180,83,9,.22);background:rgba(245,158,11,.12);}
 html[data-theme="light"] .aee-realtime-call-status-error{
@@ -3157,14 +3183,34 @@ html[data-theme="light"] .aee-realtime-alert-idle{background:rgba(16,185,129,.05
 @media(max-width:900px){
   .aee-realtime-layout{flex-direction:column!important;}
   .aee-realtime-layout>.column{width:100%!important;min-width:0!important;}
-  .aee-realtime-image .image-container{min-height:230px;}
+  .aee-realtime-image .image-container{min-height:280px;}
   .aee-realtime-monitoring{flex-direction:column!important;}
   .aee-realtime-monitoring>.column{width:100%!important;min-width:0!important;}
 }
-@media(max-width:640px){
-  .aee-realtime-setup,.aee-realtime-feed{padding:14px;border-radius:16px;}
-  .aee-realtime-highlights{gap:7px;}
+@media(max-width:700px){
+  .aee-realtime-call-controls{flex-direction:column!important;align-items:stretch!important;}
+  .aee-realtime-call-controls>.column{width:100%!important;min-width:0!important;}
+}
+@media(max-width:600px){
+  .aee-realtime-hero{padding:22px 18px;border-radius:20px;}
+  .aee-realtime-hero-main{align-items:flex-start;gap:13px;margin-top:19px;}
+  .aee-realtime-hero-mark{width:44px;height:44px;border-radius:13px;}
+  .aee-realtime-hero-mark svg{width:22px;height:22px;}
+  .aee-realtime-hero h1{font-size:1.8rem;}
+  .aee-realtime-hero p{font-size:.83rem;}
+  .aee-realtime-setup,.aee-realtime-feed,.aee-realtime-call-settings{
+    padding:16px;border-radius:17px;}
+  .aee-realtime-alert-card,.aee-realtime-log-card{padding:16px!important;border-radius:17px!important;}
+  .aee-realtime-highlights{gap:7px;margin-top:19px;}
   .aee-realtime-highlight{font-size:.65rem;}
+  .aee-realtime-feed .row{flex-direction:column!important;}
+  .aee-realtime-feed .aee-realtime-image{width:100%!important;min-width:0!important;}
+  .aee-realtime-feed .aee-realtime-image .image-container{min-height:220px;}
+  .aee-realtime-log-entry{grid-template-columns:48px 8px minmax(0,1fr);gap:8px;}
+}
+@media(prefers-reduced-motion:reduce){
+  .aee-realtime-page{animation:none;}
+  .aee-realtime-setup .aee-realtime-connect button{transition:none;}
 }
 .aee-hero-badge{
   display:inline-flex;align-items:center;gap:8px;padding:7px 16px;
@@ -8123,6 +8169,16 @@ _JS_HEAD = r"""
     'Refresh models':'تحديث قائمة النماذج','Detector model':'نموذج الاكتشاف',
     'Camera input':'إدخال الكاميرا','Annotated live output':'نتيجة مباشرة مع الإطارات',
     'Pipeline status':'حالة خط المعالجة',
+    'Dedicated live workspace':'مساحة عمل مخصصة للمراقبة المباشرة',
+    'Connect one local detector and monitor a live camera stream. This independent page keeps real-time inference separate from uploaded-video analysis.':'اتصل بنموذج محلي واحد وراقب بث الكاميرا مباشرة. تفصل هذه الصفحة المستقلة الاستدلال الفوري عن تحليل مقاطع الفيديو المحمّلة.',
+    'Local processing':'المعالجة محلياً',
+    'Single-model pipeline':'خط معالجة بنموذج واحد',
+    'Camera frames are not saved':'لا يتم حفظ إطارات الكاميرا',
+    'Pipeline setup':'إعداد خط المعالجة',
+    'Select a configured checkpoint, then connect it before starting the camera.':'اختر ملف نموذج مُعداً، ثم اتصل به قبل تشغيل الكاميرا.',
+    '512 px input · 0.30 confidence. Detection speed depends on model and hardware. Stop the webcam using its camera control.':'دقة إدخال 512 بكسل · ثقة 0.30. تعتمد سرعة الكشف على النموذج والجهاز. أوقف كاميرا الويب باستخدام عنصر التحكم الخاص بها.',
+    'Live camera feed':'بث الكاميرا المباشر',
+    'View the source and annotated detections side by side.':'اعرض المصدر ونتائج الكشف الموضّحة جنباً إلى جنب.',
     'Automatic alert calls':'المكالمات التلقائية للتنبيهات',
     'Only detection candidates trigger calls, not pipeline errors. False alarms are possible and calls may incur charges. Use a consenting trusted contact, never emergency services.':'تؤدي مرشحات الاكتشاف فقط إلى إجراء المكالمات، وليس أخطاء خط المعالجة. قد تحدث إنذارات كاذبة وقد تترتب رسوم على المكالمات. استخدم جهة اتصال موثوقة موافقة، ولا تستخدم خدمات الطوارئ.',
     'Twilio credentials and a voice-enabled caller ID are required. Trial accounts may call only verified numbers.':'يلزم توفير بيانات اعتماد Twilio ورقم متصل صوتي مفعّل. قد تسمح الحسابات التجريبية بالاتصال بالأرقام التي تم التحقق منها فقط.',
@@ -11625,11 +11681,20 @@ def build_ui():
         ):
             gr.HTML(
                 '<section class="aee-realtime-hero">'
+                '<div class="aee-realtime-hero-top">'
                 '<div class="aee-realtime-eyebrow">Dedicated live workspace</div>'
-                '<h1>Real-time Detection</h1>'
+                '</div>'
+                '<div class="aee-realtime-hero-main">'
+                '<span class="aee-realtime-hero-mark" aria-hidden="true">'
+                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+                'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'
+                '<path d="M4 7.5h3l1.6-2h6.8l1.6 2h3A1.5 1.5 0 0 1 21.5 9v9A1.5 '
+                '1.5 0 0 1 20 19.5H4A1.5 1.5 0 0 1 2.5 18V9A1.5 1.5 0 0 1 4 7.5Z"/>'
+                '<circle cx="12" cy="13" r="3.5"/><path d="M18 10h.01"/></svg>'
+                '</span><div><h1>Real-time Detection</h1>'
                 '<p>Connect one local detector and monitor a live camera stream. '
                 'This independent page keeps real-time inference separate from '
-                'uploaded-video analysis.</p>'
+                'uploaded-video analysis.</p></div></div>'
                 '<div class="aee-realtime-highlights">'
                 '<span class="aee-realtime-highlight">Local processing</span>'
                 '<span class="aee-realtime-highlight">Single-model pipeline</span>'
@@ -11641,9 +11706,17 @@ def build_ui():
                     scale=1, min_width=280, elem_classes="aee-realtime-setup"
                 ):
                     gr.HTML(
-                        '<h2 class="aee-realtime-section-heading">Pipeline setup</h2>'
+                        '<div class="aee-realtime-section-head">'
+                        '<span class="aee-realtime-section-icon" aria-hidden="true">'
+                        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+                        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+                        '<path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.64 5.64l2.12 2.12'
+                        'm8.48 8.48 2.12 2.12m0-12.72-2.12 2.12m-8.48 8.48-2.12 '
+                        '2.12"/><circle cx="12" cy="12" r="4"/></svg></span>'
+                        '<div><h2 class="aee-realtime-section-heading">Pipeline setup</h2>'
                         '<p class="aee-realtime-section-copy">Select a configured '
                         'checkpoint, then connect it before starting the camera.</p>'
+                        '</div></div>'
                     )
                     realtime_model = gr.Dropdown(
                         label="Detector model",
@@ -11676,43 +11749,19 @@ def build_ui():
                         'confidence. Detection speed depends on model and hardware. '
                         'Stop the webcam using its camera control.</p>'
                     )
-                    with gr.Group(elem_classes="aee-realtime-call-settings"):
-                        gr.HTML(
-                            '<h3 class="aee-realtime-call-heading">Automatic alert calls</h3>'
-                            '<p class="aee-realtime-call-copy">Only detection candidates '
-                            'trigger calls, not pipeline errors. False alarms are '
-                            'possible and calls may incur charges. Use a consenting '
-                            'trusted contact, never emergency services.</p>'
-                            '<p class="aee-realtime-call-copy">Twilio credentials and '
-                            'a voice-enabled caller ID are required. Trial accounts '
-                            'may call only verified numbers.</p>'
-                        )
-                        realtime_call_number = gr.Textbox(
-                            label="Trusted contact phone number",
-                            placeholder="+962790000000",
-                            value=realtime_call_settings.get("phone_number") or "",
-                            elem_id="aee-realtime-call-number",
-                            max_lines=1,
-                        )
-                        realtime_call_approval = gr.Checkbox(
-                            label="I approve automatic calls to this trusted contact",
-                            value=realtime_call_settings.get("approved", False),
-                        )
-                        realtime_call_save = gr.Button(
-                            "Save & approve number",
-                            size="sm",
-                            elem_classes="aee-realtime-call-save",
-                        )
-                        realtime_call_status = gr.HTML(
-                            value=_realtime_call_settings_html()
-                        )
                 with gr.Column(
                     scale=2, min_width=320, elem_classes="aee-realtime-feed"
                 ):
                     gr.HTML(
-                        '<h2 class="aee-realtime-section-heading">Live camera feed</h2>'
+                        '<div class="aee-realtime-section-head">'
+                        '<span class="aee-realtime-section-icon" aria-hidden="true">'
+                        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+                        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+                        '<rect x="3" y="5" width="18" height="14" rx="2"/>'
+                        '<path d="m10 9 5 3-5 3z"/></svg></span>'
+                        '<div><h2 class="aee-realtime-section-heading">Live camera feed</h2>'
                         '<p class="aee-realtime-section-copy">View the source and '
-                        'annotated detections side by side.</p>'
+                        'annotated detections side by side.</p></div></div>'
                     )
                     with gr.Row():
                         realtime_camera = gr.Image(
@@ -11753,6 +11802,50 @@ def build_ui():
                             "Clear log", size="sm",
                             elem_classes="aee-realtime-clear-log")
                     realtime_event_log = gr.HTML(value=_realtime_event_log_html())
+            with gr.Row(elem_classes="aee-realtime-call-row"):
+                with gr.Column(elem_classes="aee-realtime-call-settings"):
+                    gr.HTML(
+                        '<div class="aee-realtime-call-header">'
+                        '<span class="aee-realtime-call-mark" aria-hidden="true">'
+                        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+                        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+                        '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07'
+                        ' 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.2 2 2 0 0 1 4.11 '
+                        '2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.63 2.63a2 2 0 0 1-.45 '
+                        '2.11L8 9.75a16 16 0 0 0 6 6l1.29-1.29a2 2 0 0 1 2.11-.45'
+                        'c.85.3 1.73.51 2.63.63A2 2 0 0 1 22 16.92Z"/></svg></span>'
+                        '<div><h2 class="aee-realtime-call-heading">Automatic alert calls</h2>'
+                        '<p class="aee-realtime-call-copy">Only detection candidates '
+                        'trigger calls, not pipeline errors. False alarms are possible '
+                        'and calls may incur charges. Use a consenting trusted contact, '
+                        'never emergency services.</p>'
+                        '<p class="aee-realtime-call-copy">Twilio credentials and a '
+                        'voice-enabled caller ID are required. Trial accounts may call '
+                        'only verified numbers.</p></div></div>'
+                    )
+                    with gr.Row(elem_classes="aee-realtime-call-controls"):
+                        realtime_call_number = gr.Textbox(
+                            label="Trusted contact phone number",
+                            placeholder="+962790000000",
+                            value=realtime_call_settings.get("phone_number") or "",
+                            elem_id="aee-realtime-call-number",
+                            max_lines=1,
+                            scale=2,
+                        )
+                        realtime_call_approval = gr.Checkbox(
+                            label="I approve automatic calls to this trusted contact",
+                            value=realtime_call_settings.get("approved", False),
+                            scale=2,
+                        )
+                        realtime_call_save = gr.Button(
+                            "Save & approve number",
+                            size="sm",
+                            scale=1,
+                            elem_classes="aee-realtime-call-save",
+                        )
+                    realtime_call_status = gr.HTML(
+                        value=_realtime_call_settings_html()
+                    )
             realtime_monitor = gr.Timer(value=1, active=True)
             realtime_monitor.tick(
                 fn=_realtime_monitor_update,
