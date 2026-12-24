@@ -1,5 +1,9 @@
 # Publishing app updates
 
+Version 1.2.119 replaces the model-configuration dashboard card with a polished
+preview of analysis deliverables, including detections, threat insights,
+tracking, explanations, evidence exports, and annotated media.
+
 Version 1.2.118 plays the existing notification tone once when a new real-time
 system alert appears, respecting the notification sound preference.
 

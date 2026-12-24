@@ -635,12 +635,18 @@ class AccountUiTests(unittest.TestCase):
         self.assertTrue(capture.released)
         self.assertEqual([index for index, _, _, _ in frames], list(range(len(frames))))
 
-    def test_ensemble_panel_reports_active_inference_device_and_precision(self):
-        panel = app._ensemble_panel_html({
-            "members": [], "device": "CPU", "precision": "FP32",
-        })
+    def test_analysis_outputs_panel_previews_video_analysis_deliverables(self):
+        panel = app._analysis_outputs_panel_html()
 
-        self.assertIn("Inference device: CPU · FP32", panel)
+        self.assertIn("What your analysis delivers", panel)
+        self.assertIn("Timestamped detections", panel)
+        self.assertIn("Threat and context insights", panel)
+        self.assertIn("Object tracking", panel)
+        self.assertIn("Visual explanations", panel)
+        self.assertIn("Evidence-ready exports", panel)
+        self.assertIn("Review-ready media", panel)
+        self.assertIn("automated detections are leads", panel)
+        self.assertNotIn("Ensemble Configuration", panel)
 
     def test_update_progress_bar_supports_unknown_download_size(self):
         progress = app._update_progress_html(

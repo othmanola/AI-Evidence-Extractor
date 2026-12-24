@@ -2475,9 +2475,9 @@ html[data-theme="light"] .gradio-container .wrap.generating{
   .gradio-container .wrap.generating::before{animation:none;}
 }
 .aee-workflow{backdrop-filter:blur(14px);box-shadow:0 14px 42px -34px rgba(0,0,0,.9);}
-.aee-settings-card,.aee-upload-shell,.aee-config-shell .aee-card{
+.aee-settings-card,.aee-upload-shell,.aee-output-preview{
   transition:border-color .18s ease,box-shadow .18s ease,background .18s ease;}
-.aee-settings-card:hover,.aee-upload-shell:hover,.aee-config-shell .aee-card:hover{
+.aee-settings-card:hover,.aee-upload-shell:hover,.aee-output-preview:hover{
   border-color:rgba(148,163,184,.22);}
 
 .aee-hero{position:relative;width:100%;max-width:1600px;margin:0 auto;text-align:left;
@@ -2502,8 +2502,60 @@ html[data-theme="light"] .gradio-container .wrap.generating{
 .aee-workflow-line{height:1px;flex:1;min-width:12px;background:linear-gradient(90deg,var(--border-strong),transparent);}
 .aee-workspace{width:100%!important;max-width:1600px;margin:0 auto;align-items:stretch!important;gap:20px!important;}
 .aee-workspace>.column{flex:1 1 0!important;width:0!important;min-width:0!important;}
-.aee-config-shell{min-width:0!important;display:flex!important;}
-.aee-config-shell>div{width:100%;}
+.aee-results-shell{min-width:0!important;display:flex!important;}
+.aee-results-shell>div{width:100%;}
+.aee-output-preview{
+  box-sizing:border-box;padding:20px;border:1px solid var(--border-strong);
+  border-radius:18px;background:
+    radial-gradient(520px 220px at 100% 0%,rgba(59,130,246,.12),transparent 72%),
+    linear-gradient(150deg,var(--surface),var(--surface-2));
+  box-shadow:0 20px 54px -42px rgba(0,0,0,.72),inset 0 1px rgba(255,255,255,.035);
+}
+.aee-output-eyebrow{
+  display:flex;align-items:center;gap:8px;color:#60a5fa;font-size:.62rem;
+  font-weight:760;letter-spacing:.14em;text-transform:uppercase;
+}
+.aee-output-eyebrow:before{
+  content:"";width:7px;height:7px;border-radius:50%;background:#60a5fa;
+  box-shadow:0 0 12px rgba(96,165,250,.6);
+}
+.aee-output-heading{margin:7px 0 0;color:var(--text);font-size:1.12rem;
+  font-weight:760;letter-spacing:-.035em;}
+.aee-output-intro{margin:6px 0 16px;color:var(--text-muted);
+  font-size:.72rem;line-height:1.55;}
+.aee-output-list{display:grid;gap:8px;}
+.aee-output-item{
+  display:flex;align-items:flex-start;gap:11px;min-width:0;padding:10px;
+  border:1px solid var(--border);border-radius:12px;
+  background:rgba(148,163,184,.035);transition:border-color .18s,background .18s;
+}
+.aee-output-item:hover{border-color:var(--border-strong);
+  background:rgba(148,163,184,.065);}
+.aee-output-icon{flex:0 0 32px;width:32px;height:32px;display:grid;
+  place-items:center;border-radius:10px;color:#93c5fd;
+  background:rgba(59,130,246,.12);border:1px solid rgba(96,165,250,.16);}
+.aee-output-icon svg{width:17px;height:17px;}
+.aee-output-copy{min-width:0;padding-top:1px;}
+.aee-output-copy strong{display:block;color:var(--text);font-size:.72rem;
+  font-weight:720;line-height:1.35;}
+.aee-output-copy span{display:block;margin-top:3px;color:var(--text-muted);
+  font-size:.63rem;line-height:1.45;}
+.aee-output-footnote{display:flex;align-items:center;gap:7px;margin-top:14px;
+  padding-top:12px;border-top:1px solid var(--border);color:var(--text-subtle);
+  font-size:.62rem;line-height:1.45;}
+.aee-output-footnote svg{flex:0 0 15px;width:15px;height:15px;color:var(--ok);}
+html[data-theme="light"] .aee-output-preview{
+  background:radial-gradient(520px 220px at 100% 0%,rgba(242,140,50,.14),transparent 72%),
+    linear-gradient(150deg,var(--surface),var(--surface-2));
+  box-shadow:0 20px 48px -40px rgba(121,98,83,.45),inset 0 1px rgba(255,255,255,.45);
+}
+html[data-theme="light"] .aee-output-eyebrow{color:#9a5b21;}
+html[data-theme="light"] .aee-output-eyebrow:before{background:#d97706;
+  box-shadow:0 0 12px rgba(217,119,6,.35);}
+html[data-theme="light"] .aee-output-icon{color:#82512d;
+  background:rgba(242,140,50,.11);border-color:rgba(121,98,83,.16);}
+html[data-theme="light"] .aee-output-item{background:rgba(255,248,233,.46);}
+html[data-theme="light"] .aee-output-item:hover{background:rgba(255,248,233,.82);}
 @media(max-width:720px){
   .aee-hero{padding:30px 4px 20px;}
   .aee-brand-mark{width:46px;height:46px;border-radius:14px;}
@@ -2521,7 +2573,6 @@ html[data-theme="light"] .gradio-container .wrap.generating{
 html[data-theme="light"] .aee-workflow{background:linear-gradient(120deg,#fff,#f1f5f9);}
 
 .aee-upload-shell{min-width:0!important;}
-.aee-config-shell .aee-card{height:100%;box-sizing:border-box;}
 .aee-tabs [role="tabpanel"]{padding:6px 2px 2px;}
 .aee-realtime-page{width:100%!important;max-width:1560px!important;margin:0 auto!important;
   gap:18px!important;animation:aee-realtime-page-in .2s ease-out both;}
@@ -5934,7 +5985,7 @@ html[data-theme="light"] body .gradio-container .contain .table-container button
   .aee-workflow-step{flex:1 1 calc(50% - 8px);min-width:0;white-space:normal;}
   .aee-workspace{width:100%!important;max-width:none;gap:14px!important;}
   .aee-workspace>.column{box-sizing:border-box;min-width:0!important;width:100%!important;}
-  .aee-upload-shell,.aee-config-shell .aee-card{
+  .aee-upload-shell,.aee-results-shell{
     box-sizing:border-box!important;width:100%!important;min-width:0!important;
   }
   .aee-upload-shell{padding:16px!important;overflow:hidden!important;}
@@ -6116,65 +6167,64 @@ def _formats_html():
     </div>"""
 
 
-def _ensemble_panel_html(info):
-    members = info.get("members", [])
-    active = [m for m in members if m["enabled"]]
-    device = _html.escape(str(info.get("device") or "Unknown"))
-    precision = _html.escape(str(info.get("precision") or "Unknown"))
-    cards = ""
-    for m in members:
-        classes = m["classes"]
-        is_context = all(norm(c) in CONTEXT for c in classes) and len(classes) <= 3
-        tag_lbl = "Context" if is_context else "Weapon"
-        chips = "".join(f'<span class="aee-class-chip">{icon_for(norm(c))} {c}</span>'
-                        for c in classes[:40])
-        mo = CFG.PER_MODEL_CONF.get(m["name"])
-        if isinstance(mo, (int, float)):
-            gate_lbl = f" · gate {float(mo):.2f}"
-        elif isinstance(mo, dict):
-            parts = ", ".join(f"{k}≥{v:.2f}" for k, v in mo.items())
-            gate_lbl = f" · gate {parts}"
-        else:
-            gate_lbl = ""
-        cards += f"""
-        <div class="aee-model" style="padding:14px 16px;
-             border-radius:12px;background:var(--surface-2);border:1px solid var(--border);
-             margin-bottom:10px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;
-               margin-bottom:8px;">
-            <span style="font-weight:700;font-size:.9rem;
-                 font-family:'JetBrains Mono',monospace;">{m['name']}</span>
-            <span style="font-size:.72rem;color:var(--text-subtle);
-                 font-family:'JetBrains Mono',monospace;">{m['size_mb']} MB</span>
-          </div>
-          <div style="display:flex;gap:10px;font-size:.72rem;color:var(--text-subtle);
-               font-family:'JetBrains Mono',monospace;flex-wrap:wrap;">
-            <span>{tag_lbl}</span><span>🎯 {len(classes)} classes</span>
-            <span>⚡ conf {m['conf']:.2f}{gate_lbl}</span>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;">{chips}</div>
-        </div>"""
-    vocab = sorted({c for m in active for c in m["classes"]})
-    vocab_chips = "".join(f'<span class="aee-class-chip">{c}</span>'
-                          for c in vocab[:32])
-    n_weapon = sum(1 for m in active if not (
-        all(norm(c) in CONTEXT for c in m["classes"]) and len(m["classes"]) <= 3))
-    n_context = len(active) - n_weapon
+def _analysis_outputs_panel_html():
+    outputs = (
+        (
+            "Timestamped detections",
+            "Detected objects with video time, confidence, and source model.",
+            '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 9h16M8 13h3m-3 3h6"/>',
+        ),
+        (
+            "Threat and context insights",
+            "Risk-ranked findings with relevant people and scene context.",
+            '<path d="M12 3 21 19H3L12 3Z"/><path d="M12 9v4m0 3h.01"/>',
+        ),
+        (
+            "Object tracking",
+            "Track IDs, movement timelines, duration, and re-identification.",
+            '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h3a3 3 0 0 0 3-3V9a3 3 0 0 1 3-3"/>',
+        ),
+        (
+            "Visual explanations",
+            "Per-detection heatmaps to help review what influenced a model.",
+            '<path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="8"/>',
+        ),
+        (
+            "Evidence-ready exports",
+            "A forensic PDF report, searchable evidence log, and data exports.",
+            '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8m-8 4h8"/>',
+        ),
+        (
+            "Review-ready media",
+            "Annotated captures, a combined summary video, and object clips.",
+            '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/>',
+        ),
+    )
+    items = "".join(
+        f'<div class="aee-output-item"><span class="aee-output-icon" '
+        f'aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" '
+        f'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" '
+        f'stroke-linejoin="round">{icon}</svg></span><span class="aee-output-copy">'
+        f'<strong>{title}</strong><span>{description}</span></span></div>'
+        for title, description, icon in outputs
+    )
     return f"""
-    <div class="aee-card">
-      <div class="aee-card-title">🧠 Ensemble Configuration</div>
-      <div class="aee-card-sub">
-        {len(active)} active · {n_weapon} weapon · {n_context} context · Object Tracking
+    <section class="aee-output-preview" aria-labelledby="aee-output-heading">
+      <div class="aee-output-eyebrow">Analysis deliverables</div>
+      <h2 class="aee-output-heading" id="aee-output-heading">
+        What your analysis delivers
+      </h2>
+      <p class="aee-output-intro">
+        A clear, review-ready evidence package from every video you analyze.
+      </p>
+      <div class="aee-output-list">{items}</div>
+      <div class="aee-output-footnote">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+          aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+        Review findings against the original footage; automated detections are leads.
       </div>
-      <div class="aee-card-sub">Inference device: {device} · {precision}</div>
-      <div style="max-height:520px;overflow-y:auto;margin-top:16px;">{cards}</div>
-      <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border);">
-        <div style="font-size:.72rem;color:var(--text-subtle);font-weight:600;
-             letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px;">
-          Combined vocabulary ({len(vocab)})</div>
-        <div>{vocab_chips}</div>
-      </div>
-    </div>"""
+    </section>"""
 
 
 _RESOURCE_CPU_LOCK = threading.Lock()
@@ -7400,9 +7450,21 @@ _JS_HEAD = r"""
     'Preparing upload…':'جارٍ تجهيز التحميل…','Connecting…':'جارٍ الاتصال…',
     'Preparing a secure upload.':'جارٍ إعداد تحميل آمن.',
     'Use test-time augmentation on supported models for difficult or small objects.':'استخدم تحسين وقت الاختبار مع النماذج المدعومة لاكتشاف الأجسام الصغيرة أو صعبة الرصد.',
-    'Ensemble Configuration':'إعداد مجموعة النماذج',
-    'active':'نشط','context':'سياق',
-    'Inference device:':'جهاز الاستدلال:','Combined vocabulary':'الفئات المجمّعة',
+    'Analysis deliverables':'مخرجات التحليل',
+    'What your analysis delivers':'ما ستحصل عليه من التحليل',
+    'A clear, review-ready evidence package from every video you analyze.':'حزمة أدلة واضحة وجاهزة للمراجعة لكل مقطع فيديو تحلله.',
+    'Timestamped detections':'اكتشافات مع الطوابع الزمنية',
+    'Detected objects with video time, confidence, and source model.':'الأجسام المكتشفة مع توقيت الفيديو ومستوى الثقة والنموذج المستخدم.',
+    'Threat and context insights':'مؤشرات التهديد والسياق',
+    'Risk-ranked findings with relevant people and scene context.':'نتائج مرتبة حسب مستوى الخطورة مع الأشخاص والسياق المرتبط بالمشهد.',
+    'Track IDs, movement timelines, duration, and re-identification.':'معرّفات المسارات والجداول الزمنية للحركة والمدة وإعادة التعرّف.',
+    'Visual explanations':'تفسيرات مرئية',
+    'Per-detection heatmaps to help review what influenced a model.':'خرائط حرارية لكل اكتشاف للمساعدة في مراجعة العوامل المؤثرة في النموذج.',
+    'Evidence-ready exports':'ملفات جاهزة كأدلة',
+    'A forensic PDF report, searchable evidence log, and data exports.':'تقرير أدلة جنائية بصيغة PDF وسجل أدلة قابل للبحث وتصدير البيانات.',
+    'Review-ready media':'وسائط جاهزة للمراجعة',
+    'Annotated captures, a combined summary video, and object clips.':'لقطات موضحة وفيديو ملخص موحد ومقاطع للأجسام.',
+    'Review findings against the original footage; automated detections are leads.':'راجع النتائج بمقارنتها بالفيديو الأصلي؛ فالاكتشافات الآلية مؤشرات أولية.',
     'Supported formats ·':'التنسيقات المدعومة ·',
     'download any clip below':'نزّل أي مقطع أدناه',
     'Download any clip below':'نزّل أي مقطع أدناه',
@@ -10814,8 +10876,8 @@ def build_ui():
 
                 files_meta = gr.HTML(value="")
 
-            with gr.Column(scale=4, min_width=340, elem_classes="aee-config-shell"):
-                ensemble_panel = gr.HTML(value=_ensemble_panel_html(info))
+            with gr.Column(scale=4, min_width=340, elem_classes="aee-results-shell"):
+                gr.HTML(value=_analysis_outputs_panel_html())
                 resource_panel = gr.HTML(value=_resource_usage_html())
 
         resource_timer = gr.Timer(value=2, active=True)
