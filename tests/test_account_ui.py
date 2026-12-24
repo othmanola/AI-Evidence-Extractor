@@ -562,6 +562,150 @@ class AccountUiTests(unittest.TestCase):
             model_names,
         )
 
+    def test_ensemble_merge_preserves_each_contributing_model(self):
+        detections = [
+            {"label": "Firearm", "confidence": 0.91,
+             "bbox": (10, 10, 50, 50), "source": "cypher_weapon",
+             "sources": ["cypher_weapon"],
+             "source_confidences": {"cypher_weapon": 0.91}},
+            {"label": "Firearm", "confidence": 0.82,
+             "bbox": (11, 11, 51, 51), "source": "weapon_yolo26x",
+             "sources": ["weapon_yolo26x"],
+             "source_confidences": {"weapon_yolo26x": 0.82}},
+        ]
+
+        with patch.object(app.FUSION, "prob", return_value=1.0):
+            merged = app.merge_and_filter(detections)
+
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["source"], "cypher_weapon")
+        self.assertEqual(
+            merged[0]["sources"],
+            ["cypher_weapon", "weapon_yolo26x"],
+        )
+        self.assertEqual(
+            merged[0]["source_confidences"],
+            {"cypher_weapon": 0.91, "weapon_yolo26x": 0.82},
+        )
+        selected_model = {"name": "cypher_weapon", "enabled": True}
+        ensemble = SimpleNamespace(models=[
+            {"name": "weapon_yolo26x", "enabled": True}, selected_model,
+        ])
+        self.assertIs(app._model_for_detection(ensemble, merged[0]), selected_model)
+
+    def test_comparative_heatmap_keeps_each_models_own_confidence(self):
+        label = next(iter(app.WEAPONS))
+        result = SimpleNamespace(
+            video_name="sample.mp4",
+            detections=[{
+                "kind": "object", "label": label, "timestamp": 1.0,
+                "confidence": 0.91, "source": "cypher_weapon",
+                "sources": ["cypher_weapon", "weapon_yolo26x"],
+                "source_confidences": {
+                    "cypher_weapon": 0.91, "weapon_yolo26x": 0.82,
+                },
+            }],
+        )
+        master_map = [{
+            "video": "sample.mp4", "src_start": 0.0, "src_end": 10.0,
+            "master_start": 0.0, "master_end": 10.0,
+        }]
+
+        with patch.object(app, "_MASTER_MAP", master_map):
+            payload = app._compute_heatmap_payload([result])
+
+        self.assertEqual(
+            payload["models"]["cypher_weapon"]["mean_confidence"], 0.91,
+        )
+        self.assertEqual(
+            payload["models"]["weapon_yolo26x"]["mean_confidence"], 0.82,
+        )
+
+    def test_ensemble_logs_model_failures_and_keeps_other_models_running(self):
+        class FakeBox:
+            cls = [0]
+            conf = [0.90]
+            xyxy = [app.np.array([2.0, 3.0, 22.0, 23.0])]
+
+        class MalformedBox:
+            cls = [0]
+            conf = [0.90]
+
+        failed = {
+            "name": "broken_model", "enabled": True, "conf": 0.15,
+            "yolo": SimpleNamespace(
+                predict=Mock(side_effect=RuntimeError("predict failed")),
+            ),
+            "candidate_count": 0, "error_count": 0, "last_error": None,
+            "infer_ms": 0.0,
+        }
+        malformed = {
+            "name": "malformed_model", "enabled": True, "conf": 0.15,
+            "yolo": SimpleNamespace(
+                predict=Mock(return_value=[
+                    SimpleNamespace(boxes=[MalformedBox()]),
+                ]),
+            ),
+            "names": {0: "Firearm"},
+            "candidate_count": 0, "error_count": 0, "last_error": None,
+            "infer_ms": 0.0,
+        }
+        working = {
+            "name": "working_model", "enabled": True, "conf": 0.15,
+            "yolo": SimpleNamespace(
+                predict=Mock(return_value=[
+                    SimpleNamespace(boxes=[FakeBox()]),
+                ]),
+            ),
+            "names": {0: "Firearm"},
+            "candidate_count": 0, "error_count": 0, "last_error": None,
+            "infer_ms": 0.0,
+        }
+        ensemble = app.Ensemble.__new__(app.Ensemble)
+        ensemble.models = [failed, malformed, working]
+        ensemble.device = "cpu"
+        ensemble.half = False
+        frame = app.np.zeros((32, 32, 3), dtype=app.np.uint8)
+
+        with self.assertLogs(app.log, level="WARNING") as captured:
+            first = ensemble.detect(frame)
+            second = ensemble.detect(frame)
+
+        warnings = [
+            message for message in captured.output
+            if "Inference failed for model" in message
+        ]
+        self.assertEqual(len(warnings), 2)
+        self.assertTrue(any("broken_model" in message for message in warnings))
+        self.assertTrue(any("malformed_model" in message for message in warnings))
+        self.assertEqual(failed["error_count"], 2)
+        self.assertEqual(failed["last_error"], "RuntimeError: predict failed")
+        self.assertEqual(malformed["error_count"], 2)
+        self.assertEqual(working["candidate_count"], 2)
+        self.assertEqual([d["source"] for d in first], ["working_model"])
+        self.assertEqual([d["source"] for d in second], ["working_model"])
+
+    def test_analysis_progress_exposes_per_model_errors_and_candidate_counts(self):
+        progress = app._progress_html(
+            "detect", 0.5, "Running models", 1.0, "sample.mp4", 1, 1, 0.5,
+            model_times={
+                "broken_model": {
+                    "infer_ms": 0.0, "candidate_count": 0,
+                    "last_error": "RuntimeError: prediction failed",
+                    "error_count": 2, "enabled": True,
+                },
+                "working_model": {
+                    "infer_ms": 12.0, "candidate_count": 3,
+                    "last_error": None, "error_count": 0, "enabled": True,
+                },
+            },
+        )
+
+        self.assertIn("post-gate detections", progress)
+        self.assertIn("3 detections · 12 ms", progress)
+        self.assertIn("error · 2 failures", progress)
+        self.assertIn("RuntimeError: prediction failed", progress)
+
     def test_gradio_loading_overlays_use_accessible_motion_aware_styles(self):
         self.assertIn(".gradio-container .wrap.generating", app.CSS)
         self.assertIn(".wrap.generating .progress-bar-wrap", app.CSS)

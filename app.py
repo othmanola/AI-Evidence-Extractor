@@ -995,6 +995,8 @@ class Ensemble:
                         "size_mb": round(size_mb, 1),
                         "source": e.get("source", ""),
                         "enabled": True, "infer_ms": 0.0,
+                        "candidate_count": 0, "last_error": None,
+                        "error_count": 0,
                     })
                 except Exception as ex:
                     log.warning("load %s: %s", e["name"], ex)
@@ -1014,6 +1016,10 @@ class Ensemble:
 
     def reset(self):
         for m in self.models:
+            m["candidate_count"] = 0
+            m["last_error"] = None
+            m["error_count"] = 0
+            m["infer_ms"] = 0.0
             try:
                 model = m["yolo"]
                 if hasattr(model, "predictor"):
@@ -1037,23 +1043,42 @@ class Ensemble:
                 r = e["yolo"].predict(source=frame, conf=e["conf"], iou=CFG.IOU,
                     imgsz=CFG.IMG, verbose=False,
                     device=self.device, half=self.half,
-                    augment=bool(high_accuracy))[0]
+                    augment=bool(high_accuracy))
+                if not r:
+                    raise RuntimeError("model returned no prediction results")
+                r = r[0]
+                model_detections = []
+                if r.boxes is not None:
+                    for b in r.boxes:
+                        cid = int(b.cls[0]); nm = e["names"]
+                        raw = nm.get(cid, cid) if isinstance(nm, dict) else nm[cid]
+                        label = norm(raw)
+                        conf = float(b.conf[0])
+                        gate = _resolve_conf_gate(e["name"], label)
+                        if gate is not None and conf < gate:
+                            continue
+                        model_detections.append({
+                            "label": label, "confidence": conf,
+                            "bbox": tuple(map(int, b.xyxy[0].tolist())),
+                            "source": e["name"],
+                            "sources": [e["name"]],
+                            "source_confidences": {e["name"]: conf},
+                            "track_id": -1,
+                        })
             except Exception as ex:
-                log.debug("%s: %s", e["name"], ex); continue
+                error = f"{type(ex).__name__}: {ex}"
+                e["error_count"] = e.get("error_count", 0) + 1
+                if e.get("last_error") != error:
+                    log.warning("Inference failed for model %s: %s", e["name"], error)
+                e["last_error"] = error
+                continue
+            if e.get("last_error"):
+                log.info("Model %s inference recovered", e["name"])
+            e["last_error"] = None
             e["infer_ms"] = (time.perf_counter() - t0) * 1000.
-            if r.boxes is None: continue
-            for b in r.boxes:
-                cid = int(b.cls[0]); nm = e["names"]
-                raw = nm.get(cid, cid) if isinstance(nm, dict) else nm[cid]
-                label = norm(raw)
-                conf = float(b.conf[0])
-                gate = _resolve_conf_gate(e["name"], label)
-                if gate is not None and conf < gate:
-                    continue
-                out.append({"label": label, "confidence": conf,
-                    "bbox": tuple(map(int, b.xyxy[0].tolist())),
-                    "source": e["name"],
-                    "track_id": -1})
+            e["candidate_count"] = (
+                e.get("candidate_count", 0) + len(model_detections))
+            out.extend(model_detections)
         return out
 
     @property
@@ -1068,7 +1093,11 @@ class Ensemble:
                 "members": [{"name": m["name"], "enabled": m["enabled"],
                              "conf": m["conf"], "size_mb": m["size_mb"],
                              "classes": m["classes"], "source": m["source"],
-                             "infer_ms": m["infer_ms"]} for m in self.models]}
+                             "infer_ms": m["infer_ms"],
+                             "candidate_count": m["candidate_count"],
+                             "last_error": m["last_error"],
+                             "error_count": m["error_count"]}
+                            for m in self.models]}
 
 
 class RealtimeDetectionPipeline:
@@ -1486,9 +1515,11 @@ class Tracker:
                 key = (video_name, tid, d["label"])
                 self.tracks[key] = {"video":video_name,"track_id":tid,
                     "label":d["label"],"source":d.get("source", "ensemble"),
+                    "sources":set(),
                     "first_seen":t,"last_seen":t,"frames":0,"conf_sum":0.0,
                     "max_conf":0.0,"history":[]}
             tr = self.tracks[key]
+            tr.setdefault("sources", set()).update(_detection_sources(d))
             prev = self._last_timestamp_seen.get(key)
             if prev is not None and (t-prev) > max(1.0, 1.25/max(float(CFG.FPS), 0.1)):
                 self.reid_events.append({"video":video_name,"track_id":tr["track_id"],
@@ -1508,7 +1539,8 @@ class Tracker:
             _proxy = {"label":lbl,"confidence":tr["max_conf"],
                       "fusion_prob":1.0,"track_id":tid}
             lvl, sc, _ = threat_score(_proxy, self, vn)
-            rows.append({"Video":vn,"Track":tid,"Class":lbl,"Source":tr["source"],
+            rows.append({"Video":vn,"Track":tid,"Class":lbl,
+                "Source":", ".join(sorted(tr.get("sources") or {tr["source"]})),
                 "First":ts(tr["first_seen"]),"Last":ts(tr["last_seen"]),
                 "Duration_s":round(dur,2),"Frames":tr["frames"],
                 "Avg_Conf":round(avg,3),"Max_Conf":round(tr["max_conf"],3),
@@ -1643,8 +1675,39 @@ def merge_and_filter(dets):
             best = max(g, key=lambda x: x["confidence"])
             p = FUSION.prob(best, c)
             if p >= CFG.FUSION_MIN:
-                b = dict(best); b["fusion_prob"] = round(p, 3); kept.append(b)
+                source_confidences = {}
+                for d in g:
+                    contributors = d.get("source_confidences") or {
+                        str(d.get("source") or "unknown"): d["confidence"]}
+                    for source, confidence in contributors.items():
+                        source = str(source or "unknown")
+                        source_confidences[source] = max(
+                            source_confidences.get(source, 0.0),
+                            float(confidence),
+                        )
+                b = dict(best)
+                b["sources"] = sorted(source_confidences)
+                b["source_confidences"] = source_confidences
+                b["fusion_prob"] = round(p, 3)
+                kept.append(b)
     return kept
+
+
+def _detection_sources(detection):
+    sources = detection.get("sources")
+    if sources:
+        if isinstance(sources, str):
+            sources = (sources,)
+        return tuple(sorted({str(source) for source in sources if source}))
+    source = detection.get("source")
+    return (str(source),) if source else ()
+
+
+def _model_for_detection(ensemble, detection):
+    source = detection.get("source")
+    active = [model for model in ensemble.models if model.get("enabled", True)]
+    return next((model for model in active if model["name"] == source),
+                active[0] if active else None)
 
 
 try:
@@ -1729,7 +1792,7 @@ class CAMCache:
         self.items = []
 
     def add(self, frame, det, model, out_dir, video, idx,
-            cam_result=_CAM_RESULT_UNSET):
+            cam_result=_CAM_RESULT_UNSET, cam_source=None):
         if len(self.items) >= CFG.CAM_MAX: return None
         if cam_result is _CAM_RESULT_UNSET:
             cam_result = grad_cam(model, frame, det["bbox"])
@@ -1742,7 +1805,11 @@ class CAMCache:
         bp = out_dir / f"{stem}_blend.jpg"
         cv2.imwrite(str(hp), heat, [cv2.IMWRITE_JPEG_QUALITY, 90])
         cv2.imwrite(str(bp), blend, [cv2.IMWRITE_JPEG_QUALITY, 90])
-        rec = {"heat":str(hp),"blend":str(bp),"source":det["source"],
+        sources = _detection_sources(det)
+        rec = {"heat":str(hp),"blend":str(bp),
+               "source":", ".join(sources) or det.get("source", ""),
+               "sources":sources,
+               "cam_source":cam_source or det.get("source", ""),
                "label":det["label"],"t":det["timestamp"],"video":video,
                "conf":det["confidence"]}
         self.items.append(rec)
@@ -1761,8 +1828,13 @@ class CAMCache:
                     'uploaded clip actually contains a detectable weapon — heavy '
                     'blur, motion blur, or extreme occlusion will yield no detections.'
                     '</div></div>')
-        srcs = sorted({i["source"] for i in self.items})
+        srcs = sorted({source for item in self.items
+                       for source in item.get("sources", (item["source"],))})
         chips = "".join(f'<span class="aee-class-chip">{s}</span>' for s in srcs)
+        cam_sources = sorted({item.get("cam_source", item["source"])
+                              for item in self.items})
+        cam_chips = "".join(
+            f'<span class="aee-class-chip">{s}</span>' for s in cam_sources)
         return f"""
         <div class="aee-cam-stats">
           <div class="aee-stat"><span class="aee-stat-icon">🔍</span>
@@ -1778,6 +1850,8 @@ class CAMCache:
         <div class="aee-cam-sources">
           <div class="aee-cam-sources-title">Contributing models</div>
           <div>{chips}</div>
+          <div class="aee-cam-sources-title">CAM explanation models</div>
+          <div>{cam_chips}</div>
         </div>"""
 
 
@@ -1787,7 +1861,8 @@ def save_capture(frame, det, ens, out_dir, idx, explain=True, tracker=None,
     vis = frame.copy()
     if explain and ens.models:
         if cam_result is _CAM_RESULT_UNSET:
-            cam_result = grad_cam(ens.models[0]["yolo"], frame, det["bbox"])
+            model = _model_for_detection(ens, det)
+            cam_result = grad_cam(model["yolo"], frame, det["bbox"]) if model else (None, None)
         _, cam_blend = cam_result
         if cam_blend is not None:
             vis = cv2.addWeighted(cam_blend, 0.4, vis, 0.6, 0)
@@ -2094,12 +2169,13 @@ class Processor:
                         if d["label"] in WEAPONS:
                             yield ("detection", d)
                             need_capture = len(caps) < CFG.CAP_MAX
-                            need_cam = cam_count < CFG.CAM_MAX and bool(self.ens.models)
+                            cam_model = _model_for_detection(self.ens, d)
+                            need_cam = cam_count < CFG.CAM_MAX and cam_model is not None
                             cam_result = _CAM_RESULT_UNSET
-                            if self.ens.models and (need_capture or need_cam):
+                            if cam_model and (need_capture or need_cam):
                                 try:
                                     cam_result = grad_cam(
-                                        self.ens.models[0]["yolo"], fr, d["bbox"])
+                                        cam_model["yolo"], fr, d["bbox"])
                                 except Exception as ce:
                                     log.warning("CAM inference failed: %s", ce)
                                     cam_result = (None, None)
@@ -2111,9 +2187,10 @@ class Processor:
                             if need_cam:
                                 try:
                                     rec = self.camcache.add(fr, d,
-                                        self.ens.models[0]["yolo"],
+                                        cam_model["yolo"],
                                         cam_dir, name, cam_count,
-                                        cam_result=cam_result)
+                                        cam_result=cam_result,
+                                        cam_source=cam_model["name"])
                                     if rec:
                                         cam_count += 1
                                         yield ("cam", rec)
@@ -2346,9 +2423,10 @@ def build_pdf(results, model_info, out_path, analyst_notes=None, tracker=None,
                     rows.append([ts(d["timestamp"]),
                         "audio" if d.get("kind") == "audio" else "object",
                         d["label"], f"{d['confidence']:.2f}",
-                        f"{d.get('fusion_prob', 1.0):.2f}", d.get("source", ""),
+                        f"{d.get('fusion_prob', 1.0):.2f}",
+                        ", ".join(_detection_sources(d)) or d.get("source", ""),
                         str(d.get("track_id", "-")), lvl_disp, note or "—"])
-                tb = Table(rows, colWidths=[18*mm,12*mm,20*mm,10*mm,12*mm,20*mm,10*mm,18*mm,34*mm],
+                tb = Table(rows, colWidths=[18*mm,12*mm,20*mm,10*mm,12*mm,34*mm,10*mm,18*mm,20*mm],
                            repeatRows=1)
                 tb.setStyle(TableStyle([
                     ("BACKGROUND",(0,0),(-1,0),colors.HexColor("#334155")),
@@ -4654,7 +4732,7 @@ html[data-theme="light"] .aee-upload-shell{
   letter-spacing:.1em;text-transform:uppercase;margin-bottom:12px;
 }
 .aee-infer-row{
-  display:grid;grid-template-columns:160px 1fr 64px;gap:12px;
+  display:grid;grid-template-columns:150px 1fr 130px;gap:12px;
   align-items:center;padding:5px 0;font-size:.76rem;
   font-family:'JetBrains Mono',monospace;
 }
@@ -4663,6 +4741,10 @@ html[data-theme="light"] .aee-upload-shell{
 .aee-infer-fill{height:100%;border-radius:100px;
   background:linear-gradient(90deg,#06b6d4,#22d3ee);}
 .aee-infer-ms{color:var(--text);text-align:right;font-weight:600;}
+.aee-infer-error{
+  grid-column:1/-1;color:#f87171;font-size:.7rem;overflow-wrap:anywhere;
+  padding:0 0 4px 162px;
+}
 .aee-ticker{
   margin-top:4px;padding:14px 18px;border-radius:12px;
   background:var(--surface-2);border:1px solid var(--border);
@@ -6519,18 +6601,40 @@ def _progress_html(stage, stage_frac, msg, elapsed, vid, vi, vt,
         </div>"""
     infer_html = ""
     if model_times:
-        peak = max(model_times.values()) or 1.
+        infer_ms = {
+            name: float(stats.get("infer_ms", 0.0))
+            for name, stats in model_times.items()
+        }
+        peak = max(infer_ms.values()) or 1.
         rows = ""
-        for nm, ms in sorted(model_times.items(), key=lambda x: -x[1]):
+        for nm, stats in sorted(
+                model_times.items(),
+                key=lambda item: (not item[1].get("enabled", True),
+                                  -infer_ms[item[0]])):
+            ms = infer_ms[nm]
             w = min(100, ms / peak * 100)
+            candidates = int(stats.get("candidate_count", 0))
+            error = stats.get("last_error")
+            if not stats.get("enabled", True):
+                status = "disabled"
+            elif error:
+                status = f"error · {stats.get('error_count', 1)} failures"
+            elif ms <= 0:
+                status = f"not run · {candidates:,} detections"
+            else:
+                status = f"{candidates:,} detections · {ms:.0f} ms"
             rows += f"""<div class="aee-infer-row">
-                <span class="aee-infer-name">{nm[:26]}</span>
+                <span class="aee-infer-name">{_html.escape(nm[:26])}</span>
                 <div class="aee-infer-bar">
                   <div class="aee-infer-fill" style="width:{w:.0f}%"></div></div>
-                <span class="aee-infer-ms">{ms:.0f} ms</span>
+                <span class="aee-infer-ms">{_html.escape(status)}</span>
             </div>"""
+            if error:
+                rows += (f'<div class="aee-infer-error">'
+                         f'{_html.escape(str(error)[:200])}</div>')
         infer_html = ('<div class="aee-infer">'
-                      '<div class="aee-infer-title">Per-model inference time</div>'
+                      '<div class="aee-infer-title">'
+                      'Per-model inference · post-gate detections</div>'
                       f'{rows}</div>')
     ticker_html = ""
     if ticker_dets:
@@ -6541,7 +6645,7 @@ def _progress_html(stage, stage_frac, msg, elapsed, vid, vi, vt,
                 <span class="t">{ts(d['timestamp'])}</span>
                 <span class="l">{ic} {d['label']}</span>
                 <span class="c">{d['confidence']:.2f}</span>
-                <span class="s">{d.get('source','—')}</span>
+                <span class="s">{_html.escape(', '.join(_detection_sources(d)) or d.get('source','—'))}</span>
             </div>"""
         ticker_html = f"""<div class="aee-ticker">
             <div class="aee-ticker-title"><span class="aee-ticker-dot"></span>
@@ -6606,21 +6710,26 @@ def _compute_heatmap_payload(results):
             if d.get("label") not in WEAPONS: continue
             mt = _src_to_master(r.video_name, d["timestamp"])
             if mt is None: continue
-            model = str(d.get("source") or "unknown")
-            if model not in per_model:
-                per_model[model] = {
-                    "heat": [0.0] * nbins,
-                    "counts": [0] * nbins,
-                    "hits": 0,
-                    "confidence_sum": 0.0,
-                }
             i = min(nbins - 1, max(0, int(float(mt) / bin_size)))
-            confidence = min(1.0, max(0.0, float(d.get("confidence", 0.0))))
-            per_model[model]["heat"][i] += confidence
-            per_model[model]["counts"][i] += 1
-            per_model[model]["hits"] += 1
-            per_model[model]["confidence_sum"] += confidence
-            class_models[i][d["label"]].add(model)
+            source_confidences = d.get("source_confidences") or {
+                source: d.get("confidence", 0.0)
+                for source in _detection_sources(d)
+            }
+            for model, raw_confidence in source_confidences.items():
+                model = str(model or "unknown")
+                if model not in per_model:
+                    per_model[model] = {
+                        "heat": [0.0] * nbins,
+                        "counts": [0] * nbins,
+                        "hits": 0,
+                        "confidence_sum": 0.0,
+                    }
+                confidence = min(1.0, max(0.0, float(raw_confidence)))
+                per_model[model]["heat"][i] += confidence
+                per_model[model]["counts"][i] += 1
+                per_model[model]["hits"] += 1
+                per_model[model]["confidence_sum"] += confidence
+                class_models[i][d["label"]].add(model)
             total_detections += 1
     if not per_model:
         return None
@@ -9247,7 +9356,8 @@ def _build_rows(results, tracker=None):
                 "Type":d.get("kind","object"),"Object":f"{icon_for(d['label'])} {d['label']}",
                 "Confidence":round(float(d["confidence"]),4),
                 "Fusion":round(float(d.get("fusion_prob",1.0)),4),
-                "Source":d.get("source",""),"Track":d.get("track_id",-1),
+                "Source":", ".join(_detection_sources(d)) or d.get("source",""),
+                "Track":d.get("track_id",-1),
                 "Threat":threat,"BBox":str(d.get("bbox",""))})
     return rows
 
@@ -9396,8 +9506,13 @@ def process_batch(videos, case_number, evidence_id, examiner, agency, case_notes
             return ((cur_vi - 1) + before + within) / max(1, total)
 
         def model_times():
-            return {m["name"]: m["infer_ms"] for m in Ensemble.get().models
-                    if m.get("infer_ms", 0) > 0}
+            return {m["name"]: {
+                "infer_ms": m.get("infer_ms", 0.0),
+                "candidate_count": m.get("candidate_count", 0),
+                "last_error": m.get("last_error"),
+                "error_count": m.get("error_count", 0),
+                "enabled": m.get("enabled", True),
+            } for m in Ensemble.get().models}
 
         def snapshot():
             rows = _build_rows(results, proc.tracker)

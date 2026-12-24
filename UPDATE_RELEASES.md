@@ -1,5 +1,10 @@
 # Publishing app updates
 
+Version 1.2.120 makes per-model analysis outcomes visible, including accepted
+detection counts and inference failures. Overlapping detections preserve every
+contributing model in evidence and comparison views, and CAM explanations use
+the model responsible for the primary detection.
+
 Version 1.2.119 replaces the model-configuration dashboard card with a polished
 preview of analysis deliverables, including detections, threat insights,
 tracking, explanations, evidence exports, and annotated media.
