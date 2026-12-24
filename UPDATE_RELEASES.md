@@ -1,5 +1,10 @@
 # Publishing app updates
 
+Version 1.2.127 treats Twilio error code 0 as unavailable and displays the
+provider's rejection message after redacting phone numbers and credentials.
+Unmapped failures direct users to Twilio Monitor > Debugger for the REST API
+request details.
+
 Version 1.2.126 limits automatic Twilio calls to weapon detections; other
 detections and pipeline errors do not trigger calls. Twilio rejection alerts
 now include the provider error code and targeted guidance for invalid recipient

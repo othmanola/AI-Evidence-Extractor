@@ -1473,6 +1473,7 @@ def _place_realtime_twilio_call(phone_number, credentials):
         )
     except urllib.error.HTTPError as exc:
         twilio_error_code = None
+        provider_message = None
         try:
             error_response = json.loads(exc.read(16 * 1024).decode("utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as response_error:
@@ -1487,8 +1488,27 @@ def _place_realtime_twilio_call(phone_number, credentials):
                 if (
                     isinstance(candidate_code, int)
                     and not isinstance(candidate_code, bool)
+                    and candidate_code > 0
                 ):
                     twilio_error_code = candidate_code
+                candidate_message = error_response.get("message")
+                if isinstance(candidate_message, str):
+                    provider_message = candidate_message.strip()
+                    for secret in (
+                        phone_number,
+                        credentials.get("from_number"),
+                        credentials.get("account_sid"),
+                        credentials.get("auth_token"),
+                    ):
+                        if secret:
+                            provider_message = provider_message.replace(
+                                secret, "[redacted]"
+                            )
+                    provider_message = re.sub(
+                        r"(?<!\w)\+?[0-9][0-9\s().-]{6,}[0-9](?!\w)",
+                        "[phone number]",
+                        provider_message,
+                    )[:240]
         error_hints = {
             21211: (
                 "Check the approved recipient number and country code; "
@@ -1503,14 +1523,22 @@ def _place_realtime_twilio_call(phone_number, credentials):
                 "verified in Twilio."
             ),
         }
-        hint = error_hints.get(
-            twilio_error_code,
-            "Check Twilio Console > Monitor > Logs > Calls for the rejection details.",
-        )
         code_detail = (
             f", Twilio error {twilio_error_code}"
-            if twilio_error_code is not None else ""
+            if twilio_error_code is not None
+            else "; Twilio returned no usable error code"
         )
+        hint = error_hints.get(twilio_error_code)
+        if hint is None and provider_message:
+            hint = (
+                f"Twilio response: {provider_message}. Check Twilio Console "
+                "> Monitor > Debugger for the request details."
+            )
+        elif hint is None:
+            hint = (
+                "Check Twilio Console > Monitor > Debugger for the request "
+                "details."
+            )
         log.warning(
             "Twilio rejected the alert call (HTTP %s%s)",
             exc.code,

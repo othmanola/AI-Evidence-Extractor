@@ -208,14 +208,26 @@ class AccountUiTests(unittest.TestCase):
             ),
             (
                 99999,
-                "Check Twilio Console > Monitor > Logs > Calls",
+                "Twilio response: Rejected destination [phone number]",
+                "Twilio error 99999",
+            ),
+            (
+                0,
+                "Twilio response: Rejected destination [phone number]",
+                "no usable error code",
             ),
         )
-        for code, expected_hint in test_cases:
+        account_sid = "AC" + "b" * 32
+        auth_token = "test-auth-token"
+        for code, expected_hint, expected_code_detail in test_cases:
             with self.subTest(twilio_error_code=code):
                 body = json.dumps({
                     "code": code,
-                    "message": "Rejected destination +15551234567",
+                    "message": (
+                        "Rejected destination +15551234567 from "
+                        "+15005550006 for " + account_sid
+                        + " token " + auth_token
+                    ),
                 }).encode("utf-8")
                 error = app.urllib.error.HTTPError(
                     "https://api.twilio.com/Calls.json",
@@ -236,16 +248,21 @@ class AccountUiTests(unittest.TestCase):
                     app._place_realtime_twilio_call(
                         "+962790000000",
                         {
-                            "account_sid": "AC" + "b" * 32,
-                            "auth_token": "test-auth-token",
+                            "account_sid": account_sid,
+                            "auth_token": auth_token,
                             "from_number": "+15005550006",
                         },
                     )
 
                 message = events[-1]["message"]
-                self.assertIn(f"Twilio error {code}", message)
+                self.assertIn(expected_code_detail, message)
                 self.assertIn(expected_hint, message)
                 self.assertNotIn("+15551234567", message)
+                self.assertNotIn("+15005550006", message)
+                self.assertNotIn(account_sid, message)
+                self.assertNotIn(auth_token, message)
+                if code in {0, 99999}:
+                    self.assertIn("Monitor > Debugger", message)
 
     def test_realtime_frame_errors_are_deduplicated_and_recovery_updates_alert(self):
         frame = app.np.zeros((8, 8, 3), dtype=app.np.uint8)
