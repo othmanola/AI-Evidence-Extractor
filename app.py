@@ -1277,6 +1277,9 @@ _REALTIME_CALL_LOCK = threading.Lock()
 _REALTIME_CALL_PENDING = False
 _REALTIME_LAST_CALL_AT = 0.0
 _REALTIME_CALL_COOLDOWN_SECONDS = 300
+_REALTIME_TWILIO_TRIAL_TEMPLATE_URL = (
+    "https://webhooks.twilio.com/v1/Voice/Template/voice_text_to_speech"
+)
 
 
 def _normalize_realtime_phone_number(value):
@@ -1433,6 +1436,67 @@ def _save_realtime_call_settings(phone_number, approve):
     return _realtime_call_settings_html()
 
 
+def _submit_realtime_twilio_call(url, parameters, credentials):
+    account_sid = credentials["account_sid"]
+    body = urllib.parse.urlencode(parameters).encode("utf-8")
+    authorization = base64.b64encode(
+        f"{account_sid}:{credentials['auth_token']}".encode("utf-8")
+    ).decode("ascii")
+    request = urllib.request.Request(
+        url,
+        data=body,
+        headers={
+            "Authorization": f"Basic {authorization}",
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    if not isinstance(result, dict) or not result.get("sid"):
+        raise ValueError("Twilio response did not include a call ID.")
+
+
+def _realtime_twilio_error_details(exc, phone_number, credentials):
+    twilio_error_code = None
+    provider_message = None
+    try:
+        error_response = json.loads(exc.read(16 * 1024).decode("utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as response_error:
+        log.warning(
+            "Could not parse Twilio rejection details (HTTP %s): %s",
+            exc.code,
+            type(response_error).__name__,
+        )
+    else:
+        if isinstance(error_response, dict):
+            candidate_code = error_response.get("code")
+            if (
+                isinstance(candidate_code, int)
+                and not isinstance(candidate_code, bool)
+                and candidate_code > 0
+            ):
+                twilio_error_code = candidate_code
+            candidate_message = error_response.get("message")
+            if isinstance(candidate_message, str):
+                provider_message = candidate_message.strip()
+                for secret in (
+                    phone_number,
+                    credentials.get("from_number"),
+                    credentials.get("account_sid"),
+                    credentials.get("auth_token"),
+                ):
+                    if secret:
+                        provider_message = provider_message.replace(
+                            secret, "[redacted]"
+                        )
+                provider_message = re.sub(
+                    r"(?<!\w)\+?[0-9][0-9\s().-]{6,}[0-9](?!\w)",
+                    "[phone number]",
+                    provider_message,
+                )[:240]
+    return twilio_error_code, provider_message
+
+
 def _place_realtime_twilio_call(phone_number, credentials):
     global _REALTIME_CALL_PENDING
     try:
@@ -1446,110 +1510,127 @@ def _place_realtime_twilio_call(phone_number, credentials):
             "by AI Evidence Extractor. Please check the live camera and "
             "verify the event. This may be a false alarm.</Say></Response>"
         )
-        body = urllib.parse.urlencode({
-            "To": phone_number,
-            "From": credentials["from_number"],
-            "Twiml": twiml,
-        }).encode("utf-8")
-        authorization = base64.b64encode(
-            f"{account_sid}:{credentials['auth_token']}".encode("utf-8")
-        ).decode("ascii")
-        request = urllib.request.Request(
-            url,
-            data=body,
-            headers={
-                "Authorization": f"Basic {authorization}",
-                "Content-Type": "application/x-www-form-urlencoded",
-            },
-        )
-        with urllib.request.urlopen(request, timeout=10) as response:
-            result = json.loads(response.read().decode("utf-8"))
-        if not isinstance(result, dict) or not result.get("sid"):
-            raise ValueError("Twilio response did not include a call ID.")
-        _record_realtime_event(
-            "success",
-            "Twilio accepted an alert call to the approved contact ending in "
-            f"{phone_number[-4:]}.",
-        )
-    except urllib.error.HTTPError as exc:
-        twilio_error_code = None
-        provider_message = None
         try:
-            error_response = json.loads(exc.read(16 * 1024).decode("utf-8"))
-        except (OSError, UnicodeError, json.JSONDecodeError) as response_error:
+            _submit_realtime_twilio_call(
+                url,
+                {
+                    "To": phone_number,
+                    "From": credentials["from_number"],
+                    "Twiml": twiml,
+                },
+                credentials,
+            )
+            _record_realtime_event(
+                "success",
+                "Twilio accepted an alert call to the approved contact ending "
+                f"in {phone_number[-4:]}.",
+            )
+        except urllib.error.HTTPError as exc:
+            twilio_error_code, provider_message = (
+                _realtime_twilio_error_details(
+                    exc, phone_number, credentials
+                )
+            )
+            if (
+                provider_message
+                and "trial accounts have limited parameter access"
+                in provider_message.lower()
+            ):
+                log.info(
+                    "Twilio trial parameter restriction detected; retrying "
+                    "with the supported voice template."
+                )
+                try:
+                    _submit_realtime_twilio_call(
+                        url,
+                        {
+                            "To": phone_number,
+                            "Url": _REALTIME_TWILIO_TRIAL_TEMPLATE_URL,
+                        },
+                        credentials,
+                    )
+                except urllib.error.HTTPError as trial_exc:
+                    exc = trial_exc
+                    twilio_error_code, provider_message = (
+                        _realtime_twilio_error_details(
+                            trial_exc, phone_number, credentials
+                        )
+                    )
+                except (urllib.error.URLError, TimeoutError, OSError) as retry_error:
+                    log.warning(
+                        "Could not reach Twilio for the trial-template retry: %s",
+                        type(retry_error).__name__,
+                    )
+                    _record_realtime_event(
+                        "error",
+                        "Twilio rejected the custom alert call and the "
+                        "trial-template retry could not reach Twilio. Check "
+                        "the network.",
+                        alert=True,
+                    )
+                    return
+                except ValueError:
+                    log.exception(
+                        "Twilio returned an invalid trial-template response"
+                    )
+                    _record_realtime_event(
+                        "error",
+                        "Twilio returned an invalid response for the "
+                        "trial-template alert call.",
+                        alert=True,
+                    )
+                    return
+                else:
+                    _record_realtime_event(
+                        "success",
+                        "Twilio accepted an alert call to the approved contact "
+                        f"ending in {phone_number[-4:]} using its trial "
+                        "text-to-speech template. The trial template uses "
+                        "Twilio's caller ID and prompt, not the app's custom "
+                        "alert message.",
+                    )
+                    return
+            error_hints = {
+                21211: (
+                    "Check the approved recipient number and country code; "
+                    "Twilio requires a valid international number."
+                ),
+                21212: (
+                    "Check AEE_TWILIO_FROM_NUMBER; use a voice-enabled Twilio "
+                    "number associated with this account."
+                ),
+                21219: (
+                    "This Twilio trial account can call only recipient numbers "
+                    "verified in Twilio."
+                ),
+            }
+            code_detail = (
+                f", Twilio error {twilio_error_code}"
+                if twilio_error_code is not None
+                else "; Twilio returned no usable error code"
+            )
+            hint = error_hints.get(twilio_error_code)
+            if hint is None and provider_message:
+                hint = (
+                    f"Twilio response: {provider_message}. Check Twilio "
+                    "Console > Monitor > Debugger for the request details."
+                )
+            elif hint is None:
+                hint = (
+                    "Check Twilio Console > Monitor > Debugger for the request "
+                    "details."
+                )
             log.warning(
-                "Could not parse Twilio rejection details (HTTP %s): %s",
+                "Twilio rejected the alert call (HTTP %s%s)",
                 exc.code,
-                type(response_error).__name__,
+                code_detail,
             )
-        else:
-            if isinstance(error_response, dict):
-                candidate_code = error_response.get("code")
-                if (
-                    isinstance(candidate_code, int)
-                    and not isinstance(candidate_code, bool)
-                    and candidate_code > 0
-                ):
-                    twilio_error_code = candidate_code
-                candidate_message = error_response.get("message")
-                if isinstance(candidate_message, str):
-                    provider_message = candidate_message.strip()
-                    for secret in (
-                        phone_number,
-                        credentials.get("from_number"),
-                        credentials.get("account_sid"),
-                        credentials.get("auth_token"),
-                    ):
-                        if secret:
-                            provider_message = provider_message.replace(
-                                secret, "[redacted]"
-                            )
-                    provider_message = re.sub(
-                        r"(?<!\w)\+?[0-9][0-9\s().-]{6,}[0-9](?!\w)",
-                        "[phone number]",
-                        provider_message,
-                    )[:240]
-        error_hints = {
-            21211: (
-                "Check the approved recipient number and country code; "
-                "Twilio requires a valid international number."
-            ),
-            21212: (
-                "Check AEE_TWILIO_FROM_NUMBER; use a voice-enabled Twilio "
-                "number associated with this account."
-            ),
-            21219: (
-                "This Twilio trial account can call only recipient numbers "
-                "verified in Twilio."
-            ),
-        }
-        code_detail = (
-            f", Twilio error {twilio_error_code}"
-            if twilio_error_code is not None
-            else "; Twilio returned no usable error code"
-        )
-        hint = error_hints.get(twilio_error_code)
-        if hint is None and provider_message:
-            hint = (
-                f"Twilio response: {provider_message}. Check Twilio Console "
-                "> Monitor > Debugger for the request details."
+            _record_realtime_event(
+                "error",
+                f"Twilio rejected the alert call (HTTP {exc.code}{code_detail}). "
+                f"{hint}",
+                alert=True,
             )
-        elif hint is None:
-            hint = (
-                "Check Twilio Console > Monitor > Debugger for the request "
-                "details."
-            )
-        log.warning(
-            "Twilio rejected the alert call (HTTP %s%s)",
-            exc.code,
-            code_detail,
-        )
-        _record_realtime_event(
-            "error",
-            f"Twilio rejected the alert call (HTTP {exc.code}{code_detail}). "
-            f"{hint}",
-            alert=True,
-        )
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         log.warning(
             "Could not reach Twilio for an alert call: %s",
@@ -8256,7 +8337,7 @@ _JS_HEAD = r"""
     'View the source and annotated detections side by side.':'اعرض المصدر ونتائج الكشف الموضّحة جنباً إلى جنب.',
     'Automatic alert calls':'المكالمات التلقائية للتنبيهات',
     'Only weapon detections trigger calls, not other detections or pipeline errors. False alarms are possible and calls may incur charges. Use a consenting trusted contact, never emergency services.':'تؤدي اكتشافات الأسلحة فقط إلى إجراء المكالمات، وليس الاكتشافات الأخرى أو أخطاء خط المعالجة. قد تحدث إنذارات كاذبة وقد تترتب رسوم على المكالمات. استخدم جهة اتصال موثوقة موافقة، ولا تستخدم خدمات الطوارئ.',
-    'Twilio credentials and a voice-enabled caller ID are required. Trial accounts may call only verified numbers.':'يلزم توفير بيانات اعتماد Twilio ورقم متصل صوتي مفعّل. قد تسمح الحسابات التجريبية بالاتصال بالأرقام التي تم التحقق منها فقط.',
+    "Twilio credentials are required. Paid accounts use a voice-enabled caller ID. Trial calls must go to verified numbers in your country; if the custom call is rejected, the app retries with Twilio's trial text-to-speech template and caller ID, not the app's custom alert message.":'يلزم توفير بيانات اعتماد Twilio. تستخدم الحسابات المدفوعة رقم متصل صوتي مفعّلاً. يجب أن تكون أرقام الاتصال التجريبية موثّقة وضمن بلدك؛ وإذا رُفضت المكالمة المخصصة، يعيد التطبيق المحاولة باستخدام قالب تحويل النص إلى كلام ورقم المتصل التجريبي من Twilio، وليس رسالة التنبيه المخصصة في التطبيق.',
     'Trusted contact phone number':'رقم هاتف جهة الاتصال الموثوقة',
     'I approve automatic calls to this trusted contact':'أوافق على إجراء مكالمات تلقائية لجهة الاتصال الموثوقة هذه',
     'Save & approve number':'حفظ الرقم والموافقة عليه',
@@ -11894,9 +11975,12 @@ def build_ui():
                         'trigger calls, not other detections or pipeline errors. '
                         'False alarms are possible and calls may incur charges. Use '
                         'a consenting trusted contact, never emergency services.</p>'
-                        '<p class="aee-realtime-call-copy">Twilio credentials and a '
-                        'voice-enabled caller ID are required. Trial accounts may call '
-                        'only verified numbers.</p></div></div>'
+                        '<p class="aee-realtime-call-copy">Twilio credentials are '
+                        'required. Paid accounts use a voice-enabled caller ID. Trial '
+                        'calls must go to verified numbers in your country; if the '
+                        "custom call is rejected, the app retries with Twilio's trial "
+                        "text-to-speech template and caller ID, not the app's custom "
+                        'alert message.</p></div></div>'
                     )
                     with gr.Row(elem_classes="aee-realtime-call-controls"):
                         realtime_call_number = gr.Textbox(

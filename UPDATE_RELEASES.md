@@ -1,5 +1,10 @@
 # Publishing app updates
 
+Version 1.2.128 retries Twilio trial-account parameter rejections with the
+documented text-to-speech template. Trial calls use Twilio's trial caller ID and
+template prompt, and still require a verified recipient in the account's
+country.
+
 Version 1.2.127 treats Twilio error code 0 as unavailable and displays the
 provider's rejection message after redacting phone numbers and credentials.
 Unmapped failures direct users to Twilio Monitor > Debugger for the REST API

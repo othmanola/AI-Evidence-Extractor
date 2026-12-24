@@ -192,6 +192,121 @@ class AccountUiTests(unittest.TestCase):
         self.assertNotIn("Firearm", request_body["Twiml"][0])
         self.assertTrue(request.get_header("Authorization").startswith("Basic "))
 
+    def test_realtime_twilio_trial_restriction_retries_with_supported_template(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return False
+
+            def read(self):
+                return json.dumps({"sid": "CA" + "a" * 32}).encode("utf-8")
+
+        trial_error = app.urllib.error.HTTPError(
+            "https://api.twilio.com/Calls.json",
+            400,
+            "Bad Request",
+            {},
+            io.BytesIO(json.dumps({
+                "code": 0,
+                "message": (
+                    "Invalid or disallowed parameters provided - trial "
+                    "accounts have limited parameter access."
+                ),
+            }).encode("utf-8")),
+        )
+        events = type(app._REALTIME_EVENTS)(maxlen=10)
+        with (
+            patch.object(
+                app.urllib.request,
+                "urlopen",
+                side_effect=[trial_error, FakeResponse()],
+            ) as urlopen,
+            patch.object(app, "_REALTIME_EVENTS", events),
+            patch.object(app, "_REALTIME_ACTIVE_ALERT", None),
+            patch.object(app, "_REALTIME_CALL_PENDING", True),
+        ):
+            app._place_realtime_twilio_call(
+                "+962790000000",
+                {
+                    "account_sid": "AC" + "b" * 32,
+                    "auth_token": "test-auth-token",
+                    "from_number": "+15005550006",
+                },
+            )
+
+        self.assertEqual(urlopen.call_count, 2)
+        initial_request = urlopen.call_args_list[0].args[0]
+        initial_body = urllib.parse.parse_qs(
+            initial_request.data.decode("utf-8")
+        )
+        self.assertEqual(initial_body["From"], ["+15005550006"])
+        trial_request = urlopen.call_args_list[1].args[0]
+        trial_body = urllib.parse.parse_qs(
+            trial_request.data.decode("utf-8")
+        )
+        self.assertEqual(trial_body, {
+            "To": ["+962790000000"],
+            "Url": [app._REALTIME_TWILIO_TRIAL_TEMPLATE_URL],
+        })
+        self.assertIn(
+            "trial text-to-speech template",
+            events[-1]["message"],
+        )
+        self.assertIn("not the app's custom alert message", events[-1]["message"])
+
+    def test_realtime_twilio_trial_template_rejection_is_reported(self):
+        trial_error = app.urllib.error.HTTPError(
+            "https://api.twilio.com/Calls.json",
+            400,
+            "Bad Request",
+            {},
+            io.BytesIO(json.dumps({
+                "code": 0,
+                "message": (
+                    "Invalid or disallowed parameters provided - trial "
+                    "accounts have limited parameter access."
+                ),
+            }).encode("utf-8")),
+        )
+        recipient_error = app.urllib.error.HTTPError(
+            "https://api.twilio.com/Calls.json",
+            400,
+            "Bad Request",
+            {},
+            io.BytesIO(json.dumps({
+                "code": 21219,
+                "message": "Trial account cannot call unverified recipient.",
+            }).encode("utf-8")),
+        )
+        events = type(app._REALTIME_EVENTS)(maxlen=10)
+        with (
+            patch.object(
+                app.urllib.request,
+                "urlopen",
+                side_effect=[trial_error, recipient_error],
+            ),
+            patch.object(app, "_REALTIME_EVENTS", events),
+            patch.object(app, "_REALTIME_ACTIVE_ALERT", None),
+            patch.object(app, "_REALTIME_CALL_PENDING", True),
+        ):
+            app._place_realtime_twilio_call(
+                "+962790000000",
+                {
+                    "account_sid": "AC" + "b" * 32,
+                    "auth_token": "test-auth-token",
+                    "from_number": "+15005550006",
+                },
+            )
+
+        self.assertEqual(events[-1]["severity"], "error")
+        self.assertIn("Twilio error 21219", events[-1]["message"])
+        self.assertIn(
+            "recipient numbers verified in Twilio",
+            events[-1]["message"],
+        )
+
     def test_realtime_twilio_rejections_include_safe_actionable_details(self):
         test_cases = (
             (
