@@ -1,5 +1,9 @@
 # Publishing app updates
 
+Version 1.2.129 polishes the Real-time Detection workspace with consistent
+button and field styling, clearer placeholders, and keyboard-focus feedback
+across light and dark themes. Detection and notification behavior is unchanged.
+
 Version 1.2.128 retries Twilio trial-account parameter rejections with the
 documented text-to-speech template. Trial calls use Twilio's trial caller ID and
 template prompt, and still require a verified recipient in the account's

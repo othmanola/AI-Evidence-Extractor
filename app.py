@@ -3194,6 +3194,38 @@ body.aee-realtime-page-active #aee-app-footer{display:none!important;}
   font-weight:720;letter-spacing:-.015em;}
 .aee-realtime-section-copy{margin:5px 0 0;color:var(--text-muted);
   font-size:.75rem;line-height:1.55;}
+.aee-realtime-page button{
+  min-height:38px;padding:0 13px;border:1px solid rgba(148,163,184,.2)!important;
+  border-radius:11px!important;color:#dbe5f4;background:rgba(148,163,184,.07);
+  font-size:.74rem!important;font-weight:650!important;
+  transition:transform .16s ease,border-color .16s ease,background .16s ease,
+    box-shadow .16s ease,filter .16s ease!important;
+}
+.aee-realtime-page button:hover:not(:disabled){
+  border-color:rgba(96,165,250,.38)!important;background:rgba(59,130,246,.1);
+  box-shadow:0 8px 22px -18px rgba(96,165,250,.75);
+}
+.aee-realtime-page button:focus-visible,
+.aee-realtime-page input:focus-visible,
+.aee-realtime-page textarea:focus-visible,
+.aee-realtime-page [role="listbox"]:focus-visible{
+  outline:2px solid #60a5fa!important;outline-offset:2px!important;
+}
+.aee-realtime-page button:disabled{opacity:.5;cursor:not-allowed;}
+.aee-realtime-page input:not([type="checkbox"]),
+.aee-realtime-page textarea{
+  min-height:42px!important;padding:10px 13px!important;
+  border:1px solid rgba(148,163,184,.2)!important;border-radius:11px!important;
+  color:#e2e8f0!important;background:rgba(2,6,23,.38)!important;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.12)!important;
+  font-size:.76rem!important;transition:border-color .16s,box-shadow .16s!important;
+}
+.aee-realtime-page input:not([type="checkbox"])::placeholder,
+.aee-realtime-page textarea::placeholder{
+  color:#94a3b8!important;opacity:.88;
+}
+.aee-realtime-page label{font-size:.73rem!important;font-weight:650!important;}
+.aee-realtime-page .aee-realtime-section-copy{max-width:62ch;}
 .aee-realtime-setup .aee-realtime-connect button{
   min-height:46px;border-radius:12px;font-weight:700;
   box-shadow:0 10px 24px -16px rgba(59,130,246,.8);transition:transform .16s ease,filter .16s ease;
@@ -3290,6 +3322,21 @@ body.aee-realtime-page-active #aee-app-footer{display:none!important;}
   text-align:center;color:var(--text-muted);}
 .aee-realtime-log-empty strong{color:var(--text);font-size:.77rem;}
 .aee-realtime-log-empty span{font-size:.67rem;}
+html[data-theme="light"] .aee-realtime-page button:not(.primary){
+  color:#554237!important;border-color:rgba(121,98,83,.2)!important;
+  background:rgba(255,255,255,.58)!important;
+}
+html[data-theme="light"] .aee-realtime-page button:not(.primary):hover:not(:disabled){
+  border-color:rgba(37,99,235,.28)!important;background:rgba(219,234,254,.55)!important;
+}
+html[data-theme="light"] .aee-realtime-page input:not([type="checkbox"]),
+html[data-theme="light"] .aee-realtime-page textarea{
+  color:#49382d!important;border-color:rgba(121,98,83,.22)!important;
+  background:rgba(255,255,255,.72)!important;
+  box-shadow:inset 0 1px 2px rgba(85,66,55,.045)!important;
+}
+html[data-theme="light"] .aee-realtime-page input:not([type="checkbox"])::placeholder,
+html[data-theme="light"] .aee-realtime-page textarea::placeholder{color:#88786c!important;}
 body.aee-realtime-page-active .aee-nav-item[data-aee-nav-tab="Real-time Detection"],
 body:not(.aee-realtime-page-active) .aee-nav-item[data-aee-nav-tab="Overview"]{
   color:#f8fafc;border-color:rgba(96,165,250,.24);background:rgba(59,130,246,.13);
@@ -3366,7 +3413,7 @@ html[data-theme="light"] .aee-realtime-alert-idle{background:rgba(16,185,129,.05
 }
 @media(prefers-reduced-motion:reduce){
   .aee-realtime-page{animation:none;}
-  .aee-realtime-setup .aee-realtime-connect button{transition:none;}
+  .aee-realtime-page button{transition:none!important;}
 }
 .aee-hero-badge{
   display:inline-flex;align-items:center;gap:8px;padding:7px 16px;
@@ -11877,6 +11924,7 @@ def build_ui():
                     realtime_model = gr.Dropdown(
                         label="Detector model",
                         choices=realtime_model_choices,
+                        placeholder="Select an available detector",
                         value=(
                             realtime_model_choices[0][1]
                             if realtime_model_choices else None

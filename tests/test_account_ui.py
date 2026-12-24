@@ -460,8 +460,15 @@ class AccountUiTests(unittest.TestCase):
         self.assertIn('elem_classes="aee-realtime-feed"', source)
         self.assertIn('elem_classes="aee-realtime-call-row"', source)
         self.assertIn('elem_classes="aee-realtime-call-controls"', source)
+        self.assertIn('placeholder="Select an available detector"', source)
         self.assertIn('class="aee-realtime-hero-mark"', source)
         self.assertIn(".aee-realtime-hero", app.CSS)
+        self.assertIn(".aee-realtime-page button:focus-visible", app.CSS)
+        self.assertIn(
+            '.aee-realtime-page input:not([type="checkbox"])::placeholder',
+            app.CSS,
+        )
+        self.assertIn('html[data-theme="light"] .aee-realtime-page button:not(.primary)', app.CSS)
         self.assertIn(".aee-realtime-call-settings", app.CSS)
         self.assertIn("@media(max-width:900px)", app.CSS)
         self.assertIn("@media(max-width:600px)", app.CSS)
