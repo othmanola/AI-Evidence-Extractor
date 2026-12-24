@@ -1,5 +1,12 @@
 # Publishing app updates
 
+Version 1.2.124 adds opt-in Twilio voice calls for real-time detection
+candidates. Users can save and approve a trusted contact number; calls run
+asynchronously, are limited to one every five minutes, and do not send camera
+data or trigger for pipeline errors. Twilio credentials and a voice-enabled
+caller ID must be configured separately. False alarms and call charges are
+possible; do not use emergency-services numbers.
+
 Version 1.2.123 refreshes the developer contact cards with clearer role badges,
 distinct profiles, improved spacing, and responsive centered layouts. It also
 improves the light-theme contrast and adds accessible keyboard focus styling.

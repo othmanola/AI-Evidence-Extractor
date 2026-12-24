@@ -4,6 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 from types import SimpleNamespace
+import urllib.parse
 import unittest
 from unittest.mock import Mock, patch
 import zipfile
@@ -88,6 +89,7 @@ class AccountUiTests(unittest.TestCase):
             patch.object(app, "_REALTIME_LAST_DETECTIONS", ()),
             patch.object(app, "_REALTIME_LAST_DETECTION_AT", 0.0),
             patch.object(app.time, "monotonic", side_effect=[10.0, 10.1, 16.0]),
+            patch.object(app, "_queue_realtime_twilio_call"),
         ):
             app._record_realtime_detections((("Firearm", 1),))
             app._record_realtime_detections((("Firearm", 1),))
@@ -95,6 +97,92 @@ class AccountUiTests(unittest.TestCase):
             app._record_realtime_detections((("Firearm", 1),))
 
         self.assertEqual(len(events), 2)
+
+    def test_realtime_auto_call_is_queued_only_for_detection_candidates(self):
+        events = type(app._REALTIME_EVENTS)(maxlen=50)
+        with (
+            patch.object(app, "_REALTIME_EVENTS", events),
+            patch.object(app, "_REALTIME_ACTIVE_ALERT", None),
+            patch.object(app, "_REALTIME_LAST_DETECTIONS", ()),
+            patch.object(app, "_REALTIME_LAST_DETECTION_AT", 0.0),
+            patch.object(app.time, "monotonic", return_value=10.0),
+            patch.object(app, "_queue_realtime_twilio_call") as queue_call,
+        ):
+            app._record_realtime_event(
+                "error", "Camera disconnected", alert=True
+            )
+            queue_call.assert_not_called()
+            app._record_realtime_detections((("Firearm", 1),))
+
+        queue_call.assert_called_once_with()
+
+    def test_realtime_call_number_requires_international_format_and_can_be_revoked(
+        self,
+    ):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings_file = Path(temp_dir) / "realtime_call_settings.json"
+            with (
+                patch.object(app, "REALTIME_CALL_SETTINGS_FILE", settings_file),
+                patch.dict(app.os.environ, {}, clear=True),
+            ):
+                invalid_status = app._save_realtime_call_settings(
+                    "07900000000", True
+                )
+                self.assertIn("international number", invalid_status)
+                self.assertFalse(settings_file.exists())
+
+                saved_status = app._save_realtime_call_settings(
+                    "+962 79 000 0000", True
+                )
+                saved = json.loads(settings_file.read_text(encoding="utf-8"))
+                self.assertEqual(saved["phone_number"], "+962790000000")
+                self.assertTrue(saved["approved"])
+                self.assertIn("disabled until Twilio is configured", saved_status)
+
+                app._save_realtime_call_settings("+962790000000", False)
+                revoked = json.loads(settings_file.read_text(encoding="utf-8"))
+
+        self.assertFalse(revoked["approved"])
+        self.assertEqual(revoked["phone_number"], "+962790000000")
+
+    def test_realtime_twilio_call_posts_approved_number_without_camera_details(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc_value, traceback):
+                return False
+
+            def read(self):
+                return json.dumps({"sid": "CA" + "a" * 32}).encode("utf-8")
+
+        response = FakeResponse()
+        with (
+            patch.object(
+                app.urllib.request, "urlopen", return_value=response
+            ) as urlopen,
+            patch.object(
+                app, "_REALTIME_EVENTS", type(app._REALTIME_EVENTS)(maxlen=10)
+            ),
+            patch.object(app, "_REALTIME_ACTIVE_ALERT", None),
+            patch.object(app, "_REALTIME_CALL_PENDING", False),
+        ):
+            app._place_realtime_twilio_call(
+                "+962790000000",
+                {
+                    "account_sid": "AC" + "b" * 32,
+                    "auth_token": "test-auth-token",
+                    "from_number": "+15005550006",
+                },
+            )
+
+        request = urlopen.call_args.args[0]
+        request_body = urllib.parse.parse_qs(request.data.decode("utf-8"))
+        self.assertEqual(request_body["To"], ["+962790000000"])
+        self.assertEqual(request_body["From"], ["+15005550006"])
+        self.assertIn("false alarm", request_body["Twiml"][0])
+        self.assertNotIn("Firearm", request_body["Twiml"][0])
+        self.assertTrue(request.get_header("Authorization").startswith("Basic "))
 
     def test_realtime_frame_errors_are_deduplicated_and_recovery_updates_alert(self):
         frame = app.np.zeros((8, 8, 3), dtype=app.np.uint8)
@@ -177,6 +265,8 @@ class AccountUiTests(unittest.TestCase):
         self.assertIn(".aee-realtime-hero", app.CSS)
         self.assertIn("@media(max-width:900px)", app.CSS)
         self.assertIn("realtime_monitor.tick(", source)
+        self.assertIn('elem_id="aee-realtime-call-number"', source)
+        self.assertIn("realtime_call_save.click(", source)
         self.assertIn("realtime_clear_log.click(", source)
         self.assertIn("realtime_dismiss_alert.click(", source)
 

@@ -3,6 +3,7 @@
 """AI Evidence Extractor — video evidence triage with visual, audio, and contextual analysis."""
 import os, json, time, tempfile, shutil, subprocess, logging, re, pickle, math, hashlib
 import queue, threading, csv, io, base64, html as _html
+import urllib.error, urllib.parse, urllib.request
 import uuid
 import zipfile
 from collections import Counter, defaultdict, deque
@@ -26,6 +27,7 @@ MODEL_DIR = APP_DATA / "models"
 OUTPUT_DIR = APP_DATA / "outputs"
 HISTORY_FILE = APP_DATA / "analysis_history.json"
 HISTORY_DIR = OUTPUT_DIR / "history"
+REALTIME_CALL_SETTINGS_FILE = APP_DATA / "realtime_call_settings.json"
 HISTORY_COLUMNS = ["Analyzed at", "Video", "Duration (s)", "Detections", "Mode", "Case"]
 _HISTORY_LOCK = threading.Lock()
 _FEEDBACK_LOCK = threading.Lock()
@@ -1269,9 +1271,282 @@ _REALTIME_ACTIVE_ALERT = None
 _REALTIME_LAST_ERROR = None
 _REALTIME_LAST_DETECTIONS = ()
 _REALTIME_LAST_DETECTION_AT = 0.0
+_REALTIME_CALL_SETTINGS_LOCK = threading.RLock()
+_REALTIME_CALL_LOCK = threading.Lock()
+_REALTIME_CALL_PENDING = False
+_REALTIME_LAST_CALL_AT = 0.0
+_REALTIME_CALL_COOLDOWN_SECONDS = 300
 
 
-def _record_realtime_event(severity, message, alert=False):
+def _normalize_realtime_phone_number(value):
+    number = re.sub(r"[\s().-]", "", str(value or "").strip())
+    if number.startswith("00"):
+        number = "+" + number[2:]
+    return number if re.fullmatch(r"\+[1-9][0-9]{7,14}", number) else None
+
+
+def _read_realtime_call_settings():
+    with _REALTIME_CALL_SETTINGS_LOCK:
+        try:
+            settings = json.loads(
+                REALTIME_CALL_SETTINGS_FILE.read_text(encoding="utf-8")
+            )
+        except FileNotFoundError:
+            return {"phone_number": "", "approved": False}
+        except (OSError, json.JSONDecodeError):
+            log.exception("Could not read real-time call settings")
+            return {"phone_number": "", "approved": False, "error": "read"}
+
+    if not isinstance(settings, dict):
+        log.error("Real-time call settings must contain a JSON object")
+        return {"phone_number": "", "approved": False, "error": "invalid"}
+    phone_number = _normalize_realtime_phone_number(
+        settings.get("phone_number")
+    )
+    approved = settings.get("approved") is True and phone_number is not None
+    if settings.get("approved") is True and phone_number is None:
+        log.error("Saved real-time call number is not in international format")
+        return {"phone_number": "", "approved": False, "error": "invalid"}
+    return {
+        "phone_number": phone_number or "",
+        "approved": approved,
+    }
+
+
+def _realtime_twilio_credentials():
+    account_sid = os.environ.get("AEE_TWILIO_ACCOUNT_SID", "").strip()
+    auth_token = os.environ.get("AEE_TWILIO_AUTH_TOKEN", "").strip()
+    from_number_value = os.environ.get("AEE_TWILIO_FROM_NUMBER", "").strip()
+    if not account_sid or not auth_token or not from_number_value:
+        return None, "missing"
+    from_number = _normalize_realtime_phone_number(from_number_value)
+    if (
+        not re.fullmatch(r"AC[0-9a-fA-F]{32}", account_sid)
+        or from_number is None
+    ):
+        return None, "invalid"
+    return {
+        "account_sid": account_sid,
+        "auth_token": auth_token,
+        "from_number": from_number,
+    }, None
+
+
+def _realtime_call_settings_html(message=None, status="info"):
+    if message is None:
+        settings = _read_realtime_call_settings()
+        if settings.get("error"):
+            message, status = (
+                "Could not read saved call settings. Check the application data "
+                "folder and logs.",
+                "error",
+            )
+        elif not settings["approved"]:
+            message = (
+                "No phone number is approved. Enter an international number "
+                "and save it to approve automatic calls."
+            )
+        else:
+            credentials, credential_status = _realtime_twilio_credentials()
+            if credential_status == "missing":
+                message, status = (
+                    "The number is saved and approved, but automatic calls are "
+                    "disabled until Twilio is configured. Set "
+                    "AEE_TWILIO_ACCOUNT_SID, AEE_TWILIO_AUTH_TOKEN, and "
+                    "AEE_TWILIO_FROM_NUMBER, then restart the app.",
+                    "warning",
+                )
+            elif credential_status == "invalid" or credentials is None:
+                message, status = (
+                    "Twilio settings are invalid. Check the account SID and "
+                    "voice-enabled caller number.",
+                    "error",
+                )
+            else:
+                message = (
+                    f"Automatic calls are enabled for the approved number "
+                    f"ending in {settings['phone_number'][-4:]}. Calls are "
+                    "limited to one every five minutes."
+                )
+    return (
+        f'<div class="aee-realtime-call-status '
+        f'aee-realtime-call-status-{status}" role="status">'
+        f'{_html.escape(message)}</div>'
+    )
+
+
+def _save_realtime_call_settings(phone_number, approve):
+    approved = approve is True
+    normalized_number = _normalize_realtime_phone_number(phone_number)
+    if approved and normalized_number is None:
+        return _realtime_call_settings_html(
+            "Enter a valid international number with country code, such as "
+            "+962790000000.",
+            "error",
+        )
+
+    current = _read_realtime_call_settings()
+    saved_number = normalized_number or current.get("phone_number", "")
+    if not saved_number:
+        return _realtime_call_settings_html(
+            "Enter an international phone number before saving.",
+            "error",
+        )
+
+    settings = {
+        "phone_number": saved_number,
+        "approved": approved,
+        "updated_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+    }
+    partial_path = REALTIME_CALL_SETTINGS_FILE.with_name(
+        REALTIME_CALL_SETTINGS_FILE.name + ".partial"
+    )
+    try:
+        with _REALTIME_CALL_SETTINGS_LOCK:
+            REALTIME_CALL_SETTINGS_FILE.parent.mkdir(
+                parents=True, exist_ok=True
+            )
+            partial_path.write_text(
+                json.dumps(settings, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+            os.replace(partial_path, REALTIME_CALL_SETTINGS_FILE)
+    except OSError:
+        log.exception("Could not save real-time call settings")
+        try:
+            partial_path.unlink(missing_ok=True)
+        except OSError:
+            log.exception("Could not remove partial real-time call settings")
+        return _realtime_call_settings_html(
+            "Could not save the phone number. Check the application data "
+            "folder and try again.",
+            "error",
+        )
+
+    if not approved:
+        return _realtime_call_settings_html(
+            "Automatic calling is disabled. The saved number is no longer "
+            "approved.",
+            "info",
+        )
+    return _realtime_call_settings_html()
+
+
+def _place_realtime_twilio_call(phone_number, credentials):
+    global _REALTIME_CALL_PENDING
+    try:
+        account_sid = credentials["account_sid"]
+        url = (
+            "https://api.twilio.com/2010-04-01/Accounts/"
+            f"{urllib.parse.quote(account_sid, safe='')}/Calls.json"
+        )
+        twiml = (
+            "<Response><Say voice='alice'>An automatic alert was triggered "
+            "by AI Evidence Extractor. Please check the live camera and "
+            "verify the event. This may be a false alarm.</Say></Response>"
+        )
+        body = urllib.parse.urlencode({
+            "To": phone_number,
+            "From": credentials["from_number"],
+            "Twiml": twiml,
+        }).encode("utf-8")
+        authorization = base64.b64encode(
+            f"{account_sid}:{credentials['auth_token']}".encode("utf-8")
+        ).decode("ascii")
+        request = urllib.request.Request(
+            url,
+            data=body,
+            headers={
+                "Authorization": f"Basic {authorization}",
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        if not isinstance(result, dict) or not result.get("sid"):
+            raise ValueError("Twilio response did not include a call ID.")
+        _record_realtime_event(
+            "success",
+            "Twilio accepted an alert call to the approved contact ending in "
+            f"{phone_number[-4:]}.",
+        )
+    except urllib.error.HTTPError as exc:
+        log.warning("Twilio rejected the alert call (HTTP %s)", exc.code)
+        _record_realtime_event(
+            "error",
+            f"Twilio rejected the alert call (HTTP {exc.code}). Check the "
+            "account, caller ID, and recipient verification.",
+            alert=True,
+        )
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        log.warning(
+            "Could not reach Twilio for an alert call: %s",
+            type(exc).__name__,
+        )
+        _record_realtime_event(
+            "error",
+            "Could not reach Twilio for the alert call. Check the network.",
+            alert=True,
+        )
+    except ValueError:
+        log.exception("Twilio returned an invalid alert-call response")
+        _record_realtime_event(
+            "error",
+            "Twilio returned an invalid response for the alert call.",
+            alert=True,
+        )
+    finally:
+        with _REALTIME_CALL_LOCK:
+            _REALTIME_CALL_PENDING = False
+
+
+def _queue_realtime_twilio_call():
+    global _REALTIME_CALL_PENDING, _REALTIME_LAST_CALL_AT
+    settings = _read_realtime_call_settings()
+    if not settings["approved"] or not settings["phone_number"]:
+        return
+    credentials, credential_status = _realtime_twilio_credentials()
+    if credential_status is not None or credentials is None:
+        return
+
+    now = time.monotonic()
+    with _REALTIME_CALL_LOCK:
+        if (
+            _REALTIME_CALL_PENDING
+            or (
+                _REALTIME_LAST_CALL_AT
+                and now - _REALTIME_LAST_CALL_AT
+                < _REALTIME_CALL_COOLDOWN_SECONDS
+            )
+        ):
+            return
+        _REALTIME_CALL_PENDING = True
+        _REALTIME_LAST_CALL_AT = now
+
+    phone_number = settings["phone_number"]
+    _record_realtime_event(
+        "info",
+        "Starting an automatic alert call to the approved contact ending in "
+        f"{phone_number[-4:]}.",
+    )
+    worker = threading.Thread(
+        target=_place_realtime_twilio_call,
+        args=(phone_number, credentials),
+        name="aee-realtime-alert-call",
+        daemon=True,
+    )
+    try:
+        worker.start()
+    except RuntimeError:
+        with _REALTIME_CALL_LOCK:
+            _REALTIME_CALL_PENDING = False
+        log.exception("Could not start the real-time alert call")
+        _record_realtime_event(
+            "error", "Could not start the automatic alert call.", alert=True
+        )
+
+
+def _record_realtime_event(severity, message, alert=False, auto_call=False):
     event = {
         "id": time.time_ns(),
         "time": datetime.now().astimezone().strftime("%H:%M:%S"),
@@ -1283,6 +1558,8 @@ def _record_realtime_event(severity, message, alert=False):
         _REALTIME_EVENTS.append(event)
         if alert:
             _REALTIME_ACTIVE_ALERT = event
+    if auto_call:
+        _queue_realtime_twilio_call()
 
 
 def _record_realtime_detections(detected_labels):
@@ -1312,6 +1589,7 @@ def _record_realtime_detections(detected_labels):
         "warning",
         f"Detection candidate: {summary}. Verify against the original camera view.",
         alert=True,
+        auto_call=True,
     )
 
 
@@ -2755,6 +3033,26 @@ body.aee-realtime-page-active #aee-app-footer{display:none!important;}
 .aee-realtime-setup #aee-realtime-status textarea{
   min-height:75px!important;border-radius:12px!important;font-size:.76rem!important;line-height:1.55!important;
 }
+.aee-realtime-call-settings{margin-top:18px;padding:15px;border:1px solid rgba(96,165,250,.2);
+  border-radius:15px;background:linear-gradient(145deg,rgba(30,41,59,.38),rgba(15,23,42,.22));}
+.aee-realtime-call-heading{margin:0;color:var(--text);font-size:.82rem;font-weight:740;}
+.aee-realtime-call-copy{margin:6px 0 13px;color:var(--text-muted);font-size:.68rem;line-height:1.55;}
+.aee-realtime-call-settings #aee-realtime-call-number input{
+  min-height:40px!important;border-radius:10px!important;font-size:.76rem!important;
+  direction:ltr;text-align:left;}
+.aee-realtime-call-settings .wrap[data-testid="checkbox"]{margin:7px 0;}
+.aee-realtime-call-settings .wrap[data-testid="checkbox"] label{
+  align-items:flex-start!important;gap:8px!important;color:var(--text-muted)!important;
+  font-size:.68rem!important;line-height:1.45!important;}
+.aee-realtime-call-settings .aee-realtime-call-save button{
+  width:100%;min-height:39px;border-radius:10px;font-size:.72rem;font-weight:700;}
+.aee-realtime-call-status{margin-top:10px;padding:9px 10px;border:1px solid rgba(148,163,184,.15);
+  border-radius:10px;color:var(--text-muted);background:rgba(148,163,184,.05);
+  font-size:.65rem;line-height:1.5;overflow-wrap:anywhere;}
+.aee-realtime-call-status-warning{border-color:rgba(245,158,11,.25);
+  color:#fcd34d;background:rgba(245,158,11,.07);}
+.aee-realtime-call-status-error{border-color:rgba(248,113,113,.28);
+  color:#fca5a5;background:rgba(239,68,68,.07);}
 .aee-realtime-image{min-width:0!important;}
 .aee-realtime-image .image-container{
   min-height:300px;border:1px solid rgba(148,163,184,.17)!important;
@@ -2827,6 +3125,17 @@ html[data-theme="light"] .aee-realtime-setup,html[data-theme="light"] .aee-realt
   background:linear-gradient(145deg,rgba(255,248,233,.96),rgba(248,231,200,.78));
   box-shadow:0 16px 42px -34px rgba(121,98,83,.35);
 }
+html[data-theme="light"] .aee-realtime-call-settings{
+  border-color:rgba(121,98,83,.2);
+  background:linear-gradient(145deg,rgba(255,255,255,.6),rgba(248,231,200,.45));}
+html[data-theme="light"] .aee-realtime-call-heading{color:#554237;}
+html[data-theme="light"] .aee-realtime-call-copy,
+html[data-theme="light"] .aee-realtime-call-settings .wrap[data-testid="checkbox"] label{
+  color:#796253!important;}
+html[data-theme="light"] .aee-realtime-call-status-warning{
+  color:#7c4a03;border-color:rgba(180,83,9,.22);background:rgba(245,158,11,.12);}
+html[data-theme="light"] .aee-realtime-call-status-error{
+  color:#991b1b;border-color:rgba(185,28,28,.2);background:rgba(239,68,68,.08);}
 html[data-theme="light"] .aee-realtime-image .image-container{
   border-color:rgba(121,98,83,.2)!important;background:rgba(255,255,255,.66)!important;
 }
@@ -7814,6 +8123,17 @@ _JS_HEAD = r"""
     'Refresh models':'تحديث قائمة النماذج','Detector model':'نموذج الاكتشاف',
     'Camera input':'إدخال الكاميرا','Annotated live output':'نتيجة مباشرة مع الإطارات',
     'Pipeline status':'حالة خط المعالجة',
+    'Automatic alert calls':'المكالمات التلقائية للتنبيهات',
+    'Only detection candidates trigger calls, not pipeline errors. False alarms are possible and calls may incur charges. Use a consenting trusted contact, never emergency services.':'تؤدي مرشحات الاكتشاف فقط إلى إجراء المكالمات، وليس أخطاء خط المعالجة. قد تحدث إنذارات كاذبة وقد تترتب رسوم على المكالمات. استخدم جهة اتصال موثوقة موافقة، ولا تستخدم خدمات الطوارئ.',
+    'Twilio credentials and a voice-enabled caller ID are required. Trial accounts may call only verified numbers.':'يلزم توفير بيانات اعتماد Twilio ورقم متصل صوتي مفعّل. قد تسمح الحسابات التجريبية بالاتصال بالأرقام التي تم التحقق منها فقط.',
+    'Trusted contact phone number':'رقم هاتف جهة الاتصال الموثوقة',
+    'I approve automatic calls to this trusted contact':'أوافق على إجراء مكالمات تلقائية لجهة الاتصال الموثوقة هذه',
+    'Save & approve number':'حفظ الرقم والموافقة عليه',
+    'No phone number is approved. Enter an international number and save it to approve automatic calls.':'لم تتم الموافقة على أي رقم هاتف. أدخل رقماً دولياً واحفظه للموافقة على المكالمات التلقائية.',
+    'Enter a valid international number with country code, such as +962790000000.':'أدخل رقماً دولياً صالحاً مع رمز الدولة، مثل ‎+962790000000.',
+    'The number is saved and approved, but automatic calls are disabled until Twilio is configured. Set AEE_TWILIO_ACCOUNT_SID, AEE_TWILIO_AUTH_TOKEN, and AEE_TWILIO_FROM_NUMBER, then restart the app.':'تم حفظ الرقم والموافقة عليه، لكن المكالمات التلقائية معطلة حتى إعداد Twilio. اضبط المتغيرات AEE_TWILIO_ACCOUNT_SID وAEE_TWILIO_AUTH_TOKEN وAEE_TWILIO_FROM_NUMBER ثم أعد تشغيل التطبيق.',
+    'Twilio settings are invalid. Check the account SID and voice-enabled caller number.':'إعدادات Twilio غير صالحة. تحقق من معرّف الحساب ورقم المتصل الصوتي المفعّل.',
+    'Automatic calls are disabled. The saved number is no longer approved.':'المكالمات التلقائية معطلة. لم يعد الرقم المحفوظ معتمداً.',
     'Upload video':'تحميل فيديو','Upload videos':'تحميل مقاطع الفيديو',
     'Reset':'إعادة ضبط','← Reset':'إعادة ضبط ←',
     'Run analysis':'بدء التحليل','⚡ Run analysis':'⚡ بدء التحليل',
@@ -11145,6 +11465,7 @@ def _contact_team_html():
 def build_ui():
     info = Ensemble.get().info
     realtime_model_choices, realtime_model_status = _realtime_model_choices()
+    realtime_call_settings = _read_realtime_call_settings()
     (account_session_initial, account_status_initial, account_profile_initial,
      account_access_ready_initial, account_guest_mode_initial,
      account_profile_name_initial, account_profile_settings_initial) = (
@@ -11355,6 +11676,36 @@ def build_ui():
                         'confidence. Detection speed depends on model and hardware. '
                         'Stop the webcam using its camera control.</p>'
                     )
+                    with gr.Group(elem_classes="aee-realtime-call-settings"):
+                        gr.HTML(
+                            '<h3 class="aee-realtime-call-heading">Automatic alert calls</h3>'
+                            '<p class="aee-realtime-call-copy">Only detection candidates '
+                            'trigger calls, not pipeline errors. False alarms are '
+                            'possible and calls may incur charges. Use a consenting '
+                            'trusted contact, never emergency services.</p>'
+                            '<p class="aee-realtime-call-copy">Twilio credentials and '
+                            'a voice-enabled caller ID are required. Trial accounts '
+                            'may call only verified numbers.</p>'
+                        )
+                        realtime_call_number = gr.Textbox(
+                            label="Trusted contact phone number",
+                            placeholder="+962790000000",
+                            value=realtime_call_settings.get("phone_number") or "",
+                            elem_id="aee-realtime-call-number",
+                            max_lines=1,
+                        )
+                        realtime_call_approval = gr.Checkbox(
+                            label="I approve automatic calls to this trusted contact",
+                            value=realtime_call_settings.get("approved", False),
+                        )
+                        realtime_call_save = gr.Button(
+                            "Save & approve number",
+                            size="sm",
+                            elem_classes="aee-realtime-call-save",
+                        )
+                        realtime_call_status = gr.HTML(
+                            value=_realtime_call_settings_html()
+                        )
                 with gr.Column(
                     scale=2, min_width=320, elem_classes="aee-realtime-feed"
                 ):
@@ -11944,6 +12295,12 @@ def build_ui():
         process_event = process_btn.click(
             fn=process_batch, inputs=[video_input, *CASE_INPUTS, high_accuracy],
             outputs=OUT, show_progress="hidden", api_name="analyze")
+        realtime_call_save.click(
+            fn=_save_realtime_call_settings,
+            inputs=[realtime_call_number, realtime_call_approval],
+            outputs=[realtime_call_status],
+            queue=False,
+        )
         realtime_connect.click(
             fn=_connect_realtime_model_ui,
             inputs=[realtime_model],
