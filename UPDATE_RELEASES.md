@@ -1,5 +1,9 @@
 # Publishing app updates
 
+Version 1.2.122 adds responsive developer contact cards with each team member's
+role, phone number, and direct WhatsApp chat link. It retains the GitHub issue
+tracker link and supports the app's light, dark, and Arabic layouts.
+
 Version 1.2.121 aligns weapon detectors at a 0.50 application confidence gate
 and prevents higher manifest cutoffs from suppressing candidates before that
 gate. Analysis progress now reports each model's weapon boxes, rejected and

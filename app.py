@@ -3833,6 +3833,38 @@ html[data-theme="light"] .aee-settings-card .aee-account-settings-copy p{color:#
   background:linear-gradient(120deg,#2563eb,#4f46e5);box-shadow:0 14px 34px -19px rgba(59,130,246,.9);
   transition:transform .18s,box-shadow .18s,filter .18s;}
 .aee-contact-link:hover{transform:translateY(-2px);filter:brightness(1.08);box-shadow:0 18px 40px -18px rgba(59,130,246,.75);}
+.aee-contact-team-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;
+  margin-top:24px;}
+.aee-contact-member{display:flex;flex-direction:column;align-items:flex-start;min-width:0;
+  padding:19px;border:1px solid rgba(148,163,184,.2);border-radius:18px;
+  background:linear-gradient(145deg,rgba(30,41,59,.52),rgba(15,23,42,.28));
+  box-shadow:0 18px 36px -30px rgba(59,130,246,.55);}
+.aee-contact-member-heading{display:flex;align-items:center;gap:12px;min-width:0;}
+.aee-contact-avatar{display:grid;place-items:center;flex:none;width:46px;height:46px;
+  border:1px solid rgba(96,165,250,.3);border-radius:15px;color:#dbeafe;
+  background:linear-gradient(145deg,rgba(37,99,235,.44),rgba(79,70,229,.3));
+  font-size:.82rem;font-weight:850;letter-spacing:.04em;}
+.aee-contact-member h2{margin:0;color:var(--text);font-size:1rem;font-weight:800;
+  letter-spacing:-.02em;overflow-wrap:anywhere;}
+.aee-contact-role{margin:4px 0 0;color:var(--text-muted);font-size:.78rem;line-height:1.45;}
+.aee-contact-phone{margin:17px 0 0;color:var(--text);font:600 .83rem 'JetBrains Mono',monospace;
+  direction:ltr;unicode-bidi:plaintext;}
+.aee-contact-whatsapp{width:100%;margin-top:auto;padding:11px 13px;
+  border-color:rgba(134,239,172,.35);background:linear-gradient(120deg,#128c7e,#25a75a);
+  box-shadow:0 14px 30px -20px rgba(37,211,102,.9);}
+.aee-contact-whatsapp:hover{box-shadow:0 18px 36px -20px rgba(37,211,102,.8);}
+.aee-contact-whatsapp svg{width:17px;height:17px;flex:none;}
+.aee-contact-issues{margin-top:28px;padding-top:18px;border-top:1px solid rgba(148,163,184,.17);
+  color:var(--text-muted);font-size:.82rem;line-height:1.6;}
+.aee-contact-issues p{margin:0;}
+.aee-contact-issues .aee-contact-link{margin-top:12px;}
+@media(max-width:900px){.aee-contact-team-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:560px){.aee-contact-team-grid{grid-template-columns:1fr;}
+  .aee-contact-member{padding:16px;}}
+html[data-theme="light"] .aee-contact-member{
+  border-color:rgba(100,116,139,.2);background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(241,245,249,.75));}
+html[data-theme="light"] .aee-contact-avatar{color:#1e3a8a;border-color:rgba(37,99,235,.2);}
+html[data-theme="light"] .aee-contact-issues{border-top-color:rgba(100,116,139,.22);}
 .aee-feedback-card{position:relative;isolation:isolate;max-width:900px;margin:0 auto 24px;
   padding:clamp(22px,4vw,40px);overflow:visible;
   border:1px solid rgba(148,163,184,.17);border-radius:24px;
@@ -7700,6 +7732,12 @@ _JS_HEAD = r"""
     'Human review stays in control':'تظل المراجعة البشرية هي الأساس',
     'Detections, threat scores, and explanations are decision-support tools. Always verify findings against the original video.':'نتائج الاكتشاف وتقييمات التهديد والتفسيرات أدوات لدعم القرار. تحقّق دائماً من النتائج بالرجوع إلى الفيديو الأصلي.',
     'Contact the project team':'تواصل مع فريق المشروع',
+    'Meet the developer team':'تعرّف على فريق التطوير',
+    'Contact the developers directly via WhatsApp. Please do not share private videos, case details, or sensitive evidence.':'تواصل مع المطورين مباشرةً عبر واتساب. يرجى عدم مشاركة مقاطع فيديو خاصة أو تفاصيل القضايا أو أدلة حساسة.',
+    'Team Leader & Developer':'قائد الفريق ومطوّر',
+    'Developer':'مطوّر',
+    'Send WhatsApp message':'إرسال رسالة عبر واتساب',
+    'For bug reports and feature requests, you can also use the project issue tracker.':'يمكنك أيضاً استخدام متعقّب مشكلات المشروع للإبلاغ عن الأخطاء واقتراح الميزات.',
     'Share questions, feature ideas, or bug reports through the project issue tracker. For a useful report, include the app version and steps to reproduce the issue. Do not post private videos, case details, or other sensitive evidence.':'أرسل أسئلتك واقتراحاتك أو بلاغات الأخطاء عبر متعقّب مشكلات المشروع. لتسهيل معالجة البلاغ، أرفق إصدار التطبيق وخطوات إعادة إظهار المشكلة. لا تنشر مقاطع خاصة أو تفاصيل القضايا أو أي أدلة حساسة.',
     'Open GitHub Issues':'فتح مشكلات GitHub',
     'Send us a message':'أرسل إلينا رسالة',
@@ -10998,6 +11036,53 @@ def _settings_navigation_html():
     </nav>'''
 
 
+_CONTACT_TEAM = (
+    ("Othman Mohammad", "Team Leader & Developer", "0785340706"),
+    ("Abdalaziz Anwar", "Developer", "0797857748"),
+    ("Mariam Alhariri", "Developer", "0795854744"),
+    ("Mohammad Jaradan", "Developer", "0797169176"),
+    ("Abdallah Jaradan", "Developer", "0780237265"),
+)
+
+
+def _contact_team_html():
+    cards = []
+    for name, role, phone in _CONTACT_TEAM:
+        initials = "".join(part[0] for part in name.split()[:2]).upper()
+        escaped_name = _html.escape(name)
+        escaped_role = _html.escape(role)
+        escaped_phone = _html.escape(phone)
+        # Jordan WhatsApp links omit the local trunk prefix and use country code 962.
+        whatsapp_number = f"962{phone[1:]}"
+        cards.append(f'''<article class="aee-contact-member" role="listitem">
+          <div class="aee-contact-member-heading">
+            <span class="aee-contact-avatar" aria-hidden="true">{initials}</span>
+            <div><h2>{escaped_name}</h2>
+              <p class="aee-contact-role">{escaped_role}</p></div>
+          </div>
+          <p class="aee-contact-phone" dir="ltr">{escaped_phone}</p>
+          <a class="aee-contact-link aee-contact-whatsapp"
+            href="https://wa.me/{whatsapp_number}" target="_blank"
+            rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+              aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-8 8H7l-4 2 1.2-4A8 8 0 1 1 20 11.5Z"/>
+              <path d="M8 11h8M8 14h5"/></svg>
+            <span>Send WhatsApp message</span>
+          </a>
+        </article>''')
+    return f'''<section class="aee-contact-card">
+      <h1 class="aee-contact-title">Meet the developer team</h1>
+      <div class="aee-contact-copy">Contact the developers directly via WhatsApp. Please do not share private videos, case details, or sensitive evidence.</div>
+      <div class="aee-contact-team-grid" role="list">{''.join(cards)}</div>
+      <div class="aee-contact-issues">
+        <p>For bug reports and feature requests, you can also use the project issue tracker.</p>
+        <a class="aee-contact-link" href="https://github.com/othmanola/AI-Evidence-Extractor/issues"
+          target="_blank" rel="noopener noreferrer">Open GitHub Issues <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>'''
+
+
 def build_ui():
     info = Ensemble.get().info
     realtime_model_choices, realtime_model_status = _realtime_model_choices()
@@ -11672,14 +11757,7 @@ def build_ui():
                     </header>''')
                     contact_close_btn = gr.Button("Back to app", size="sm",
                         elem_classes=["aee-utility-window-close"], elem_id="aee-contact-close")
-                gr.HTML('''<section class="aee-contact-card">
-                  <h1 class="aee-contact-title">Contact the project team</h1>
-                  <div class="aee-contact-copy">Share questions, feature ideas, or bug reports through the
-                    project issue tracker. For a useful report, include the app version and steps to reproduce
-                    the issue. Do not post private videos, case details, or other sensitive evidence.</div>
-                  <a class="aee-contact-link" href="https://github.com/othmanola/AI-Evidence-Extractor/issues"
-                    target="_blank" rel="noopener noreferrer">Open GitHub Issues <span aria-hidden="true">â†—</span></a>
-                </section>''')
+                gr.HTML(_contact_team_html())
 
         with gr.Group(visible=True, elem_id="aee-feedback-support-window",
                       elem_classes=["aee-utility-window-shell"]) as feedback_window:

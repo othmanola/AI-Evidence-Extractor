@@ -1082,6 +1082,32 @@ class AccountUiTests(unittest.TestCase):
         self.assertIn(".aee-utility-window-shell .aee-project-page-heading p{", app.CSS)
         self.assertIn("html[data-theme=\"light\"] .aee-utility-window-shell .aee-project-page-heading h1", app.CSS)
 
+    def test_contact_us_lists_developers_with_individual_whatsapp_links(self):
+        contact_markup = app._contact_team_html()
+        contacts = (
+            ("Othman Mohammad", "Team Leader &amp; Developer",
+             "0785340706", "962785340706"),
+            ("Abdalaziz Anwar", "Developer", "0797857748", "962797857748"),
+            ("Mariam Alhariri", "Developer", "0795854744", "962795854744"),
+            ("Mohammad Jaradan", "Developer", "0797169176", "962797169176"),
+            ("Abdallah Jaradan", "Developer", "0780237265", "962780237265"),
+        )
+
+        self.assertEqual(contact_markup.count('class="aee-contact-member"'), 5)
+        self.assertEqual(contact_markup.count("Send WhatsApp message"), 5)
+        for name, role, phone, whatsapp_number in contacts:
+            with self.subTest(name=name):
+                self.assertIn(f"<h2>{name}</h2>", contact_markup)
+                self.assertIn(f"<p class=\"aee-contact-role\">{role}</p>", contact_markup)
+                self.assertIn(f'dir="ltr">{phone}</p>', contact_markup)
+                self.assertIn(
+                    f'href="https://wa.me/{whatsapp_number}"',
+                    contact_markup,
+                )
+        self.assertIn('target="_blank"', contact_markup)
+        self.assertIn('rel="noopener noreferrer"', contact_markup)
+        self.assertIn("Open GitHub Issues", contact_markup)
+
     def test_about_us_page_contains_requested_mission_objectives_vision_and_disclaimer(self):
         about_markup = " ".join(" ".join(
             value for value in _nested_code_constants(app.build_ui.__code__)
