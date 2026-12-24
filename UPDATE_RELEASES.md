@@ -1,5 +1,11 @@
 # Publishing app updates
 
+Version 1.2.121 aligns weapon detectors at a 0.50 application confidence gate
+and prevents higher manifest cutoffs from suppressing candidates before that
+gate. Analysis progress now reports each model's weapon boxes, rejected and
+accepted candidates, and peak confidence. The lower gate favors recall and may
+increase false positives; treat detections as leads for human review.
+
 Version 1.2.120 makes per-model analysis outcomes visible, including accepted
 detection counts and inference failures. Overlapping detections preserve every
 contributing model in evidence and comparison views, and CAM explanations use

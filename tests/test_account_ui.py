@@ -514,10 +514,51 @@ class AccountUiTests(unittest.TestCase):
         self.assertEqual(analysis_events.count('show_progress="hidden"'), 5)
         self.assertNotIn('show_progress="full"', analysis_events)
 
-    def test_weapon_detection_model_uses_071_confidence_gate(self):
-        self.assertEqual(app._resolve_conf_gate("weapon_detection", "Weapon"), 0.71)
-        self.assertEqual(app._resolve_conf_gate("weapon_detection", "Knife"), 0.71)
-        self.assertIsNone(app._resolve_conf_gate("weapon_yolo26x", "Weapon"))
+    def test_weapon_models_use_consistent_050_confidence_gates(self):
+        for name in (
+            "firearm_yolov8n", "weapon_yolo26x", "cypher_weapon",
+            "weapon_detection", "weapon_yolov8",
+        ):
+            for label in app.WEAPONS:
+                with self.subTest(model=name, label=label):
+                    self.assertEqual(app._resolve_conf_gate(name, label), 0.50)
+
+    def test_firearm_model_predicts_below_manifest_confidence_to_apply_app_gate(self):
+        class FakeBox:
+            def __init__(self, confidence):
+                self.cls = [0]
+                self.conf = [confidence]
+                self.xyxy = [app.np.array([2.0, 3.0, 22.0, 23.0])]
+
+        model = SimpleNamespace(
+            names={0: "Firearm"},
+            predict=Mock(return_value=[
+                SimpleNamespace(boxes=[FakeBox(0.45), FakeBox(0.55)]),
+            ]),
+        )
+        ensemble = app.Ensemble.__new__(app.Ensemble)
+        ensemble.models = [{
+            "name": "firearm_yolov8n", "enabled": True, "conf": 0.15,
+            "base_conf": 0.75, "yolo": model, "names": model.names,
+            "candidate_count": 0, "last_error": None, "error_count": 0,
+            "infer_ms": 0.0, "weapon_pre_gate_count": 0,
+            "weapon_gate_rejected_count": 0, "weapon_candidate_count": 0,
+            "max_weapon_confidence": 0.0,
+        }]
+        ensemble.device = "cpu"
+        ensemble.half = False
+
+        detections = ensemble.detect(
+            app.np.zeros((32, 32, 3), dtype=app.np.uint8),
+        )
+
+        self.assertEqual(model.predict.call_args.kwargs["conf"], 0.15)
+        self.assertEqual(len(detections), 1)
+        self.assertEqual(detections[0]["confidence"], 0.55)
+        self.assertEqual(ensemble.models[0]["weapon_pre_gate_count"], 2)
+        self.assertEqual(ensemble.models[0]["weapon_gate_rejected_count"], 1)
+        self.assertEqual(ensemble.models[0]["weapon_candidate_count"], 1)
+        self.assertEqual(ensemble.models[0]["max_weapon_confidence"], 0.55)
 
     def test_ensemble_loads_relative_manifest_models_from_model_directory(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -533,7 +574,8 @@ class AccountUiTests(unittest.TestCase):
             ]
             manifest = model_dir / "ensemble_manifest.json"
             manifest.write_text(json.dumps([
-                {"path": f"{name}.pt", "name": name}
+                {"path": f"{name}.pt", "name": name,
+                 "conf": 0.75 if name == "firearm_yolov8n" else 0.15}
                 for name in model_names
             ]), encoding="utf-8")
             for name in model_names:
@@ -561,6 +603,8 @@ class AccountUiTests(unittest.TestCase):
             [model["name"] for model in ensemble.models],
             model_names,
         )
+        self.assertEqual(ensemble.models[0]["base_conf"], 0.75)
+        self.assertEqual(ensemble.models[0]["conf"], 0.15)
 
     def test_ensemble_merge_preserves_each_contributing_model(self):
         detections = [
@@ -697,12 +741,22 @@ class AccountUiTests(unittest.TestCase):
                 "working_model": {
                     "infer_ms": 12.0, "candidate_count": 3,
                     "last_error": None, "error_count": 0, "enabled": True,
+                    "predict_conf": 0.15, "weapon_conf_gate": 0.50,
+                    "weapon_pre_gate_count": 2,
+                    "weapon_gate_rejected_count": 1,
+                    "weapon_candidate_count": 1,
+                    "max_weapon_confidence": 0.55,
                 },
             },
         )
 
-        self.assertIn("post-gate detections", progress)
+        self.assertIn("weapon confidence gate diagnostics", progress)
         self.assertIn("3 detections · 12 ms", progress)
+        self.assertIn(
+            "Weapon boxes ≥0.15: 2 before app gate · 1 rejected · "
+            "1 passed · peak 0.55 (gate 0.50)",
+            progress,
+        )
         self.assertIn("error · 2 failures", progress)
         self.assertIn("RuntimeError: prediction failed", progress)
 

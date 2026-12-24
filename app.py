@@ -753,9 +753,10 @@ class CFG:
     CAM_MAX = 48
     PER_CLASS_CONF = {"Firearm": 0.59}
     PER_MODEL_CONF = {
-        "weapon_detection": 0.71,
-        "weapon_yolov8":   0.75,
-        "firearm_yolov8n": 0.75,
+        "weapon_detection": 0.50,
+        "weapon_yolov8":   0.50,
+        "firearm_yolov8n": 0.50,
+        "weapon_yolo26x": 0.50,
         "cypher_weapon":   {"__weapons__": 0.50},
     }
 
@@ -946,6 +947,13 @@ def _resolve_conf_gate(model_name, label):
     return gate
 
 
+def _resolve_model_predict_conf(model_name, configured_conf):
+    configured_conf = float(configured_conf)
+    if model_name in CFG.PER_MODEL_CONF:
+        return min(configured_conf, 0.15)
+    return configured_conf
+
+
 def _resolve_inference_device():
     requested = str(CFG.INFERENCE_DEVICE).strip().lower()
     if requested not in {"auto", "cpu", "cuda"}:
@@ -985,10 +993,11 @@ class Ensemble:
                 try:
                     m = YOLO(str(model_path))
                     size_mb = model_path.stat().st_size / 1e6
+                    base_conf = float(e.get("conf", 0.15))
                     self.models.append({
                         "yolo": m, "name": e["name"],
-                        "conf": e.get("conf", 0.15),
-                        "base_conf": e.get("conf", 0.15),
+                        "conf": _resolve_model_predict_conf(e["name"], base_conf),
+                        "base_conf": base_conf,
                         "names": m.names,
                         "classes": list(m.names.values()) if isinstance(m.names, dict)
                                    else list(m.names),
@@ -997,6 +1006,10 @@ class Ensemble:
                         "enabled": True, "infer_ms": 0.0,
                         "candidate_count": 0, "last_error": None,
                         "error_count": 0,
+                        "weapon_pre_gate_count": 0,
+                        "weapon_gate_rejected_count": 0,
+                        "weapon_candidate_count": 0,
+                        "max_weapon_confidence": 0.0,
                     })
                 except Exception as ex:
                     log.warning("load %s: %s", e["name"], ex)
@@ -1020,6 +1033,10 @@ class Ensemble:
             m["last_error"] = None
             m["error_count"] = 0
             m["infer_ms"] = 0.0
+            m["weapon_pre_gate_count"] = 0
+            m["weapon_gate_rejected_count"] = 0
+            m["weapon_candidate_count"] = 0
+            m["max_weapon_confidence"] = 0.0
             try:
                 model = m["yolo"]
                 if hasattr(model, "predictor"):
@@ -1048,15 +1065,27 @@ class Ensemble:
                     raise RuntimeError("model returned no prediction results")
                 r = r[0]
                 model_detections = []
+                weapon_pre_gate_count = 0
+                weapon_gate_rejected_count = 0
+                weapon_candidate_count = 0
+                max_weapon_confidence = 0.0
                 if r.boxes is not None:
                     for b in r.boxes:
                         cid = int(b.cls[0]); nm = e["names"]
                         raw = nm.get(cid, cid) if isinstance(nm, dict) else nm[cid]
                         label = norm(raw)
                         conf = float(b.conf[0])
+                        is_weapon = label in WEAPONS
+                        if is_weapon:
+                            weapon_pre_gate_count += 1
+                            max_weapon_confidence = max(max_weapon_confidence, conf)
                         gate = _resolve_conf_gate(e["name"], label)
                         if gate is not None and conf < gate:
+                            if is_weapon:
+                                weapon_gate_rejected_count += 1
                             continue
+                        if is_weapon:
+                            weapon_candidate_count += 1
                         model_detections.append({
                             "label": label, "confidence": conf,
                             "bbox": tuple(map(int, b.xyxy[0].tolist())),
@@ -1078,6 +1107,15 @@ class Ensemble:
             e["infer_ms"] = (time.perf_counter() - t0) * 1000.
             e["candidate_count"] = (
                 e.get("candidate_count", 0) + len(model_detections))
+            e["weapon_pre_gate_count"] = (
+                e.get("weapon_pre_gate_count", 0) + weapon_pre_gate_count)
+            e["weapon_gate_rejected_count"] = (
+                e.get("weapon_gate_rejected_count", 0)
+                + weapon_gate_rejected_count)
+            e["weapon_candidate_count"] = (
+                e.get("weapon_candidate_count", 0) + weapon_candidate_count)
+            e["max_weapon_confidence"] = max(
+                e.get("max_weapon_confidence", 0.0), max_weapon_confidence)
             out.extend(model_detections)
         return out
 
@@ -1096,7 +1134,12 @@ class Ensemble:
                              "infer_ms": m["infer_ms"],
                              "candidate_count": m["candidate_count"],
                              "last_error": m["last_error"],
-                             "error_count": m["error_count"]}
+                             "error_count": m["error_count"],
+                             "weapon_pre_gate_count": m["weapon_pre_gate_count"],
+                             "weapon_gate_rejected_count":
+                                 m["weapon_gate_rejected_count"],
+                             "weapon_candidate_count": m["weapon_candidate_count"],
+                             "max_weapon_confidence": m["max_weapon_confidence"]}
                             for m in self.models]}
 
 
@@ -4745,6 +4788,10 @@ html[data-theme="light"] .aee-upload-shell{
   grid-column:1/-1;color:#f87171;font-size:.7rem;overflow-wrap:anywhere;
   padding:0 0 4px 162px;
 }
+.aee-infer-detail{
+  grid-column:1/-1;color:var(--text-subtle);font-size:.68rem;
+  overflow-wrap:anywhere;padding:0 0 5px 162px;
+}
 .aee-ticker{
   margin-top:4px;padding:14px 18px;border-radius:12px;
   background:var(--surface-2);border:1px solid var(--border);
@@ -6629,12 +6676,23 @@ def _progress_html(stage, stage_frac, msg, elapsed, vid, vi, vt,
                   <div class="aee-infer-fill" style="width:{w:.0f}%"></div></div>
                 <span class="aee-infer-ms">{_html.escape(status)}</span>
             </div>"""
+            if stats.get("enabled", True):
+                weapon_detail = (
+                    f"Weapon boxes ≥{float(stats.get('predict_conf', 0.15)):.2f}: "
+                    f"{int(stats.get('weapon_pre_gate_count', 0))} before app gate · "
+                    f"{int(stats.get('weapon_gate_rejected_count', 0))} rejected · "
+                    f"{int(stats.get('weapon_candidate_count', 0))} passed · "
+                    f"peak {float(stats.get('max_weapon_confidence', 0.0)):.2f} "
+                    f"(gate {float(stats.get('weapon_conf_gate', 0.0)):.2f})"
+                )
+                rows += (f'<div class="aee-infer-detail">'
+                         f'{_html.escape(weapon_detail)}</div>')
             if error:
                 rows += (f'<div class="aee-infer-error">'
                          f'{_html.escape(str(error)[:200])}</div>')
         infer_html = ('<div class="aee-infer">'
                       '<div class="aee-infer-title">'
-                      'Per-model inference · post-gate detections</div>'
+                      'Per-model results · weapon confidence gate diagnostics</div>'
                       f'{rows}</div>')
     ticker_html = ""
     if ticker_dets:
@@ -9511,6 +9569,14 @@ def process_batch(videos, case_number, evidence_id, examiner, agency, case_notes
                 "candidate_count": m.get("candidate_count", 0),
                 "last_error": m.get("last_error"),
                 "error_count": m.get("error_count", 0),
+                "predict_conf": m.get("conf", 0.15),
+                "weapon_conf_gate":
+                    _resolve_conf_gate(m["name"], "Firearm") or 0.0,
+                "weapon_pre_gate_count": m.get("weapon_pre_gate_count", 0),
+                "weapon_gate_rejected_count":
+                    m.get("weapon_gate_rejected_count", 0),
+                "weapon_candidate_count": m.get("weapon_candidate_count", 0),
+                "max_weapon_confidence": m.get("max_weapon_confidence", 0.0),
                 "enabled": m.get("enabled", True),
             } for m in Ensemble.get().models}
 
