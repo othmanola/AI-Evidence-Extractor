@@ -1,10 +1,10 @@
 {
   "app_id": "ai-evidence-extractor",
-  "version": "1.2.130",
-  "published_at": "2026-12-24",
-  "download_url": "https://github.com/othmanola/AI-Evidence-Extractor/releases/download/v1.2.130/AI_Evidence_Extractor_Setup.exe",
-  "sha256": "52bd00911509dbabe05af01e9f044cfcc9b5290283086fede2eaff89ca7c9124",
-  "package_url": "https://github.com/othmanola/AI-Evidence-Extractor/releases/download/v1.2.130/AI_Evidence_Extractor_Update.zip",
-  "package_sha256": "01e46d588c42a7caac4bd271c151b1a22a649134f81fa0f1304cc7997125e307",
+  "version": "1.2.131",
+  "published_at": "2026-12-25",
+  "download_url": "https://github.com/othmanola/AI-Evidence-Extractor/releases/download/v1.2.131/AI_Evidence_Extractor_Setup.exe",
+  "sha256": "c267439c08fb8c7473f1411c19abb4bb73a55c053ef9a7c8093c3fd5f45dd830",
+  "package_url": "https://github.com/othmanola/AI-Evidence-Extractor/releases/download/v1.2.131/AI_Evidence_Extractor_Update.zip",
+  "package_sha256": "fe16f0031085009e000dd30fc80e6e2a5b9ab9dca68cd0c327e0f4f7e55701c5",
   "release_notes": "Includes the latest app fixes and improvements."
 }
