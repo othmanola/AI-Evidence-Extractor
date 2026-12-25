@@ -1,5 +1,10 @@
 # Publishing app updates
 
+Version 1.2.131 refines the Real-time Detection model selector with a clearer
+selected state, easier-to-scan options, visible keyboard focus, and matching
+light and dark theme styling. Model availability and selection behavior are
+unchanged.
+
 Version 1.2.130 fixes a startup failure on the supported Gradio runtime by
 removing an unsupported Dropdown argument. Real-time detector selection and
 the updated monitoring interface remain available.

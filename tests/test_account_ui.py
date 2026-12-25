@@ -469,6 +469,19 @@ class AccountUiTests(unittest.TestCase):
             '.aee-realtime-page input:not([type="checkbox"])::placeholder',
             app.CSS,
         )
+        self.assertIn('elem_classes="aee-realtime-model"', source)
+        self.assertIn('.aee-realtime-model [role="option"]', app.CSS)
+        self.assertIn("animation:aee-realtime-page-in .2s ease-out;", app.CSS)
+        self.assertNotIn(
+            "animation:aee-realtime-page-in .2s ease-out both;",
+            app.CSS,
+        )
+        self.assertIn(
+            '.aee-realtime-page .aee-realtime-model [role="combobox"]:focus-visible',
+            app.CSS,
+        )
+        self.assertIn("var(--block-background-fill", app.CSS)
+        self.assertIn("var(--body-text-color", app.CSS)
         self.assertIn('html[data-theme="light"] .aee-realtime-page button:not(.primary)', app.CSS)
         self.assertIn(".aee-realtime-call-settings", app.CSS)
         self.assertIn("@media(max-width:900px)", app.CSS)

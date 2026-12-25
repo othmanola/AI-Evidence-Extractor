@@ -3130,7 +3130,7 @@ html[data-theme="light"] .aee-workflow{background:linear-gradient(120deg,#fff,#f
 .aee-upload-shell{min-width:0!important;}
 .aee-tabs [role="tabpanel"]{padding:6px 2px 2px;}
 .aee-realtime-page{width:100%!important;max-width:1640px!important;margin:0 auto!important;
-  gap:20px!important;animation:aee-realtime-page-in .2s ease-out both;}
+  gap:20px!important;animation:aee-realtime-page-in .2s ease-out;}
 #aee-realtime-page{display:none!important;}
 body.aee-realtime-page-active #aee-realtime-page{display:flex!important;}
 body.aee-realtime-page-active .gradio-container .contain #aee-realtime-page{
@@ -3226,6 +3226,68 @@ body.aee-realtime-page-active #aee-app-footer{display:none!important;}
 }
 .aee-realtime-page label{font-size:.73rem!important;font-weight:650!important;}
 .aee-realtime-page .aee-realtime-section-copy{max-width:62ch;}
+.aee-realtime-model{
+  position:relative;z-index:1;overflow:visible!important;
+  border:0!important;background:transparent!important;box-shadow:none!important;
+}
+.aee-realtime-model:focus-within{z-index:30;}
+.aee-realtime-model .wrap{
+  overflow:visible!important;margin-top:8px;
+  border:1px solid var(--block-border-color,rgba(148,163,184,.2))!important;
+  border-radius:13px!important;background:var(--block-background-fill,#111827)!important;
+  background:color-mix(in srgb,var(--block-background-fill,#111827) 65%,#172033 35%)!important;
+  box-shadow:0 8px 22px -18px rgba(0,0,0,.85),inset 0 1px rgba(255,255,255,.045)!important;
+  transition:border-color .16s,box-shadow .16s!important;
+}
+.aee-realtime-model .wrap:focus-within{
+  border-color:rgba(96,165,250,.64)!important;
+  box-shadow:0 0 0 3px rgba(59,130,246,.13),0 12px 28px -22px rgba(59,130,246,.65)!important;
+}
+.aee-realtime-page .aee-realtime-model [role="combobox"]:focus-visible{
+  outline:none!important;
+}
+.aee-realtime-model .wrap-inner{border-radius:inherit!important;background:transparent!important;}
+.aee-realtime-model .secondary-wrap{
+  min-height:48px;gap:12px;padding:0 14px!important;border-radius:inherit;
+  background:transparent!important;
+}
+.aee-realtime-page .aee-realtime-model [role="combobox"]{
+  min-height:48px!important;padding:0!important;border:0!important;border-radius:0!important;
+  color:var(--body-text-color,#e2e8f0)!important;
+  background:transparent!important;box-shadow:none!important;
+  font-size:.78rem!important;font-weight:650!important;line-height:1.4!important;
+}
+.aee-realtime-model .icon-wrap{width:18px;height:18px;color:#93c5fd;}
+.aee-realtime-model .options{
+  z-index:40!important;padding:5px!important;
+  border:1px solid var(--block-border-color,rgba(148,163,184,.2))!important;
+  border-radius:13px!important;background:var(--background-fill-primary,#111827)!important;
+  background:color-mix(in srgb,var(--background-fill-primary,#111827) 68%,
+    var(--block-background-fill,#111827) 32%)!important;
+  box-shadow:0 20px 44px -20px rgba(0,0,0,.58)!important;
+}
+.aee-realtime-model .option-list{
+  display:grid;gap:3px;padding:3px!important;background:transparent!important;
+}
+.aee-realtime-model [role="option"]{
+  min-height:40px;display:flex;align-items:center;gap:9px;
+  padding:8px 11px!important;border:1px solid transparent!important;
+  border-radius:9px!important;color:var(--body-text-color-subdued,#cbd5e1)!important;
+  background:transparent!important;
+  font-size:.75rem!important;font-weight:550!important;
+  transition:color .14s,background .14s,border-color .14s!important;
+}
+.aee-realtime-model [role="option"]:hover,
+.aee-realtime-model [role="option"].active{
+  color:var(--body-text-color,#eff6ff)!important;border-color:rgba(96,165,250,.14)!important;
+  background:rgba(59,130,246,.14)!important;
+}
+.aee-realtime-model [role="option"][aria-selected="true"]{
+  color:var(--body-text-color,#eff6ff)!important;border-color:rgba(96,165,250,.2)!important;
+  background:linear-gradient(90deg,rgba(59,130,246,.2),rgba(59,130,246,.09))!important;
+  font-weight:680!important;
+}
+.aee-realtime-model [role="option"] .inner-item{color:#93c5fd!important;}
 .aee-realtime-setup .aee-realtime-connect button{
   min-height:46px;border-radius:12px;font-weight:700;
   box-shadow:0 10px 24px -16px rgba(59,130,246,.8);transition:transform .16s ease,filter .16s ease;
@@ -3414,6 +3476,7 @@ html[data-theme="light"] .aee-realtime-alert-idle{background:rgba(16,185,129,.05
 @media(prefers-reduced-motion:reduce){
   .aee-realtime-page{animation:none;}
   .aee-realtime-page button{transition:none!important;}
+  .aee-realtime-model .wrap,.aee-realtime-model [role="option"]{transition:none!important;}
 }
 .aee-hero-badge{
   display:inline-flex;align-items:center;gap:8px;padding:7px 16px;
@@ -11929,6 +11992,7 @@ def build_ui():
                             if realtime_model_choices else None
                         ),
                         interactive=bool(realtime_model_choices),
+                        elem_classes="aee-realtime-model",
                     )
                     with gr.Row():
                         realtime_connect = gr.Button(
